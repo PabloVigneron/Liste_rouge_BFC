@@ -7,6 +7,9 @@ output:
   bookdown::html_document2:
     toc: true
     toc_float: true
+editor_options: 
+  markdown: 
+    wrap: 72
 ---
 
 ```{r setup, include=FALSE}
@@ -17,14 +20,29 @@ knitr::opts_chunk$set(echo = TRUE,
 
 Script : 30_calcul_indicateurs_par_ope
 
-  Pour rappel, cette étude se divise en plusieurs parties. Dans un premier temps, il s'agit de produire un tableau de bord combinant divers indicateurs simples, à l'échelle de chaque opération de pêche. 
+Pour rappel, cette étude se divise en plusieurs parties. Dans un premier
+temps, il s'agit de produire un tableau de bord combinant divers
+indicateurs simples, à l'échelle de chaque opération de pêche.
 
-  Les pré-traitements nécessaires à la constitution de ce tableau de bord ont été réalisés dans les scripts précédents. Ce script permet donc la création du tableau de bord comportant plusieurs indicateurs dits "simples" afin d'observer les tendances démographiques des espèces. Ces indicateurs (densités volumiques, densités surfaciques, pourcentage de juvéniles, longueurs médianes,...) seront calculés à l'échelle des opérations de pêches retenues pour l'étude. Ces indicateurs sont calculés par espèce et par stade (*juv* / *ad*), mais également pour l'ensemble des individus (*ind*). 
+Les pré-traitements nécessaires à la constitution de ce tableau de bord
+ont été réalisés dans les scripts précédents. Ce script permet donc la
+création du tableau de bord comportant plusieurs indicateurs dits
+"simples" afin d'observer les tendances démographiques des espèces. Ces
+indicateurs (densités volumiques, densités surfaciques, pourcentage de
+juvéniles, longueurs médianes,...) seront calculés à l'échelle des
+opérations de pêches retenues pour l'étude. Ces indicateurs sont
+calculés par espèce et par stade (*juv* / *ad*), mais également pour
+l'ensemble des individus (*ind*).
 
-D'après la méthodologie liste rouge, les espèces autochtones au bassin versants uniquement sont à évaluer. En effet, l'ombre commun est à évaluer uniquement dans son aire de réaprtitio naturelle soit uniquement le bassin versant "Rhône-Méditerranée-Corse". Pour cela, on va ajouter une colonne **bassins_versants** dans le df **ope_indicateur**. Pour tester des variations de tendances par départements, on y joindra également une colonne **departements**.
+D'après la méthodologie liste rouge, les espèces autochtones au bassin
+versants uniquement sont à évaluer. En effet, l'ombre commun est à
+évaluer uniquement dans son aire de réapartion naturelle soit uniquement
+le bassin versant "Rhône-Méditerranée-Corse". Pour cela, on va ajouter
+une colonne **bassins_versants** dans le df **ope_indicateur**. Pour
+tester des variations de tendances par départements, on y joindra
+également une colonne **departements**.
 
-
-# Installation 
+# Installation
 
 ## Chargement des packages, fonctions et des données
 
@@ -39,7 +57,8 @@ library(mapview)
 library(testthat)
 ```
 
-Nous avons besoin des jeux de données constitués lors des précédents scripts. 
+Nous avons besoin des jeux de données constitués lors des précédents
+scripts.
 
 ```{r Chargement des données}
 load(file = "../processed_data/selection_pop_ope.rda") # Chargement des données pré-enregistrées
@@ -66,19 +85,24 @@ source(file = "../R/calcul_densite_surface.R")
 source(file = "../R/mef_ajouter_abs_par_station.R")
 ```
 
-
-# Les indicateurs par opérations de pêche 
+# Les indicateurs par opérations de pêche
 
 ## Indicateurs généraux par opérations de pêche
 
-Plusieurs indicateurs simples témoignants de la dynamique de population des poissons d'eau douce sont calculés dans un premier temps à l'opération de pêche. 
-
+Plusieurs indicateurs simples témoignants de la dynamique de population
+des poissons d'eau douce sont calculés dans un premier temps à
+l'opération de pêche.
 
 ### Effectifs totaux
 
-Les effectifs totaux de chacune des espèces sur chaque opération de pêches (*ope_id*) sont calculés à partir du jeu de données *mei_ope_selection*. Dans un premier temps, le calcul s'effectue sur l'ensemble des données (sans distinction de stade). 
+Les effectifs totaux de chacune des espèces sur chaque opération de
+pêches (*ope_id*) sont calculés à partir du jeu de données
+*mei_ope_selection*. Dans un premier temps, le calcul s'effectue sur
+l'ensemble des données (sans distinction de stade).
 
-*NB* : Nous considerons les éventuels *NA* en *mei_id* précédemment repérés dans le script 04_pre_traitements_donnees_ope_especes (et nous leurs affectons les données d'effectifs du *lop_id* correspondant).
+*NB* : Nous considerons les éventuels *NA* en *mei_id* précédemment
+repérés dans le script 04_pre_traitements_donnees_ope_especes (et nous
+leurs affectons les données d'effectifs du *lop_id* correspondant).
 
 ```{r Création tableau effectif total par ope}
 ope_effectif_ind <- mei_ope_selection %>%
@@ -95,8 +119,8 @@ ope_effectif_ind <- mei_ope_selection %>%
     stade)
 ```
 
-
-Dans un second temps, l'indicateur est calculé par stade (juvénile et adulte). 
+Dans un second temps, l'indicateur est calculé par stade (juvénile et
+adulte).
 
 ```{r Création tableau effectif total par ope et stade}
 ope_effectif_stade <- mei_ope_selection %>%
@@ -117,9 +141,14 @@ ope_effectif <- rbind (ope_effectif_ind,
                        ope_effectif_stade)
 ```
 
-Nous avons donc une première version des effectifs sans avoir inclut les absences. Les absences des espèces correspondent au cas où une espèce a déjà été interceptée sur une station lors d'une année de pêche, mais qu'elle n'y a pas été retrouvée lors des années suivantes. 
+Nous avons donc une première version des effectifs sans avoir inclut les
+absences. Les absences des espèces correspondent au cas où une espèce a
+déjà été interceptée sur une station lors d'une année de pêche, mais
+qu'elle n'y a pas été retrouvée lors des années suivantes.
 
-Création d'un dataframe avec toutes les combinaisons possibles d'*ope_id*, *esp_code_alternatif* et années présentes dans les données ; et ajout des *NA* :
+Création d'un dataframe avec toutes les combinaisons possibles
+d'*ope_id*, *esp_code_alternatif* et années présentes dans les données ;
+et ajout des *NA* :
 
 ```{r Création tableau effectif total par ope et stade avec NA}
 ope_effectif_ind <- ope_effectif_ind %>% 
@@ -145,7 +174,10 @@ ope_effectif_absences <- ope_full %>%
 
 ### Biomasses
 
-Les biomasses de chacune des espèces sur chaque opération de pêches (*ope_id*) sont calculées à partir du jeu de données *mei_ope_selection*. Dans un premier temps, l'ensemble des stades sont gardés. 
+Les biomasses de chacune des espèces sur chaque opération de pêches
+(*ope_id*) sont calculées à partir du jeu de données
+*mei_ope_selection*. Dans un premier temps, l'ensemble des stades sont
+gardés.
 
 ```{r Création tableau biomasse totale par ope}
 ope_biomasse <- mei_ope_selection %>% # Calcul de la biomasse par opération sans distinction de stade
@@ -161,8 +193,9 @@ ope_biomasse <- mei_ope_selection %>% # Calcul de la biomasse par opération san
          stade)
 ```
 
-
-Dans un second temps, l'indicateur de la biomasse est calculé par stade (*juv*, *ad* et *ind*) et les diffréentes données sont regroupées dans un tableau global relatif à l'indicateur biomasse : *ope_biomasse*.
+Dans un second temps, l'indicateur de la biomasse est calculé par stade
+(*juv*, *ad* et *ind*) et les diffréentes données sont regroupées dans
+un tableau global relatif à l'indicateur biomasse : *ope_biomasse*.
 
 ```{r Création tableau biomasse totale par ope 2}
 ope_biomasse <- ope_biomasse %>%
@@ -174,10 +207,15 @@ ope_biomasse <- ope_biomasse %>%
       summarise(stade = "ind", valeur = sum(valeur)))
 ```
 
-
 ### Densités surfaciques
 
-  Les densités surfaciques de chacune des espèces sur chaque opération de pêche (*ope_id*) sont calculées à partir du jeu de données *mei_ope_selection*. Dans un premier temps, l'ensemble des stades sont gardés. Il est nécessaire d'ajouter les données de surfaces prospectées lors de l'opération de pêche afin de calculer les densités surfaciques : les valeurs d'*ope_surface_calculee* sont ajoutés au dataframe principal. 
+Les densités surfaciques de chacune des espèces sur chaque opération de
+pêche (*ope_id*) sont calculées à partir du jeu de données
+*mei_ope_selection*. Dans un premier temps, l'ensemble des stades sont
+gardés. Il est nécessaire d'ajouter les données de surfaces prospectées
+lors de l'opération de pêche afin de calculer les densités surfaciques :
+les valeurs d'*ope_surface_calculee* sont ajoutés au dataframe
+principal.
 
 ```{r Ajout des données de surfaces calculées}
 mei_ope_selection <- mei_ope_selection %>%
@@ -190,7 +228,9 @@ mei_ope_selection <- mei_ope_selection %>%
                ))
 ```
 
-La fonction *calcul_densite_surface* calcule les densités surfaciques par opération, espèce et par stade : les résultats sont renvoyés dans le jeu de données *ope_densite_surf*. 
+La fonction *calcul_densite_surface* calcule les densités surfaciques
+par opération, espèce et par stade : les résultats sont renvoyés dans le
+jeu de données *ope_densite_surf*.
 
 ```{r Calcul densités surfaciques}
 ope_densite_surf <- calcul_densite_surface(mei_ope_selection,
@@ -203,14 +243,18 @@ ope_densite_surf <- calcul_densite_surface(mei_ope_selection,
 
 ### Pourcentage de juvéniles
 
-Le pourcentage de juvéniles de chacune des espèces pour chaque opération de pêche (*ope_id*)est calculé à partir du jeu de données *mei_ope_selection*. Nous utilisons les valeurs d'effectifs précèdemment calculées dans *ope_effectif*. 
+Le pourcentage de juvéniles de chacune des espèces pour chaque opération
+de pêche (*ope_id*)est calculé à partir du jeu de données
+*mei_ope_selection*. Nous utilisons les valeurs d'effectifs précèdemment
+calculées dans *ope_effectif*.
 
 ```{r Création dataframe pour indicateur pourcentage_juv}
 ope_pc_juv <- ope_effectif %>%
   mutate(indicateur = "pourcentage_juveniles")
 ```
 
-Le calcul de pourcentage de juvéniles par opération est effectué. Les résultats sont stockés dans le jeu de données *ope_pc_juv*.
+Le calcul de pourcentage de juvéniles par opération est effectué. Les
+résultats sont stockés dans le jeu de données *ope_pc_juv*.
 
 ## Pourcentage de juveniles suite
 
@@ -237,10 +281,10 @@ ope_occurence <- ope_effectif_absences %>%
          indicateur = "occurence")
 ```
 
-
 # Création du tableau empilé des indicateurs
 
-L'ensemble des indicateurs précèdemment calculés à l'opération sont regroupés dans le dataframe *ope_indicateur*. 
+L'ensemble des indicateurs précèdemment calculés à l'opération sont
+regroupés dans le dataframe *ope_indicateur*.
 
 ```{r Création df  "ope_indicateur"}
 # Création du tableau pré-final avec tous les indicateurs calculés
@@ -252,7 +296,9 @@ ope_indicateur <- rbind(ope_densite_surf,
                         ope_occurence)
 ```
 
-Les années d'opérations ainsi que les identifiants des points de prélèvements sont ajoutés au tableau *ope_indicateur*. 
+Les années d'opérations ainsi que les identifiants des points de
+prélèvements sont ajoutés au tableau *ope_indicateur*.
+
 ```{r Ajout données années et pop_id}
 # Ajout des années d'opération au site et à l'année (pop_id) et (ope_date)
 ope_indicateur <- ope_indicateur %>% 
@@ -270,7 +316,8 @@ ope_indicateur <- ope_indicateur %>%
            pop_id,
            annee)
 ```
-Ajouter les absences pour la densié sufacique 
+
+Ajouter les absences pour la densié sufacique
 
 ```{r ajout des absences pour la densité surfacique}
 ope_indicateur_ind <- ope_indicateur %>% 
@@ -291,10 +338,10 @@ ope_densite_absences <- ope_full_densite %>%
   dplyr::select(ope_id, esp_code_alternatif, indicateur, valeur, stade)
 ```
 
-
 # Création du tableau final empilé des indicateurs
 
-L'ensemble des indicateurs précèdemment calculés à l'opération sont regroupés dans le dataframe *ope_indicateur*. 
+L'ensemble des indicateurs précèdemment calculés à l'opération sont
+regroupés dans le dataframe *ope_indicateur*.
 
 ```{r Création df final "ope_indicateur"}
 # Création du tableau pré-final avec tous les indicateurs calculés
@@ -309,7 +356,8 @@ ope_indicateur <- rbind(
 )
 ```
 
-Les années d'opérations ainsi que les identifiants des points de prélèvements sont ajoutés au tableau *ope_indicateur*. 
+Les années d'opérations ainsi que les identifiants des points de
+prélèvements sont ajoutés au tableau *ope_indicateur*.
 
 ```{r Ajout données années et pop_id inal}
 # Ajout des années d'opération au site et à l'année (pop_id) et (ope_date)
@@ -329,7 +377,10 @@ ope_indicateur <- ope_indicateur %>%
            annee)
 ```
 
-Nous visualisons le dataframe final *ope_indicateur* regroupant donc l'ensemble des indicateurs calculés à l'opération (par espèces et par stades). Il s'agit de notre tableau de bord final à l'échelle des opérations. 
+Nous visualisons le dataframe final *ope_indicateur* regroupant donc
+l'ensemble des indicateurs calculés à l'opération (par espèces et par
+stades). Il s'agit de notre tableau de bord final à l'échelle des
+opérations.
 
 ```{r Visualisation tableau "ope_indicateur"}
 #Représentation graphique du tableau 
@@ -339,9 +390,9 @@ ope_indicateur%>%
 
 # Ajout des bassins versants et des departements au df ope_indicateur
 
-## Sélection de l'aire géographique 
+## Sélection de l'aire géographique
 
-### Ajout des bassins versants 
+### Ajout des bassins versants
 
 ```{r}
 bassins_versants <- sf::st_read("../raw_data/Cartographie/BV_FXX/BassinHydrographique_FXX.shp")
@@ -377,17 +428,19 @@ ope_indicateur <- ope_indicateur %>%
 
 ```
 
-On verifie que les couches ont la même source de données (CRS), ex : Lambert 93, crs = 2154
+On verifie que les couches ont la même source de données (CRS), ex :
+Lambert 93, crs = 2154
 
 ```{r}
 # st_crs(bassins_versants)
 # st_crs(ope_indicateur_coord_sf)
 ```
 
+Pour joindre les deux couches, on utilise la jointure st_joint() :
 
-Pour joindre les deux couches, on utilise la jointure st_joint() : 
-
-Conflit avec le moteur s2 (géométries sphériques) :  Depuis sf 1.0+, le moteur s2 est activé par défaut et peut mal gérer certains cas en CRS projeté (Lambert-93). On le desactive temporairement pour le join :
+Conflit avec le moteur s2 (géométries sphériques) : Depuis sf 1.0+, le
+moteur s2 est activé par défaut et peut mal gérer certains cas en CRS
+projeté (Lambert-93). On le desactive temporairement pour le join :
 
 ```{r}
 sf::sf_use_s2(FALSE)
@@ -417,40 +470,225 @@ ope_indicateur <- ope_indicateur %>%
   rename(bassin_versant = LbBH)
 ```
 
-On va corriger le jeu de données **ope_indicateur** pour l'ombre commun (OBR) car l'espèce n'est pas présent naturellement dans les bassins versants "Loire-Bretagne" et "Seine-Normandie", elle à été introduit.
+## Filtre par bassins versants de certaines espèces
 
-On corrige également pour le blageon (BLN), endémique du bassin du Rhône mais introduit dans les bassins Loire-Bretagne et Seine-Normandie. 
+### Retirer les données de certains bassins-versants
 
-Enfin, on corrige pour le Hotu (HOT) qui est endémique du bassin de la Seine-Normandie mais qui a colonisé par les canaux les bassins de Loire-Bretagne et Rhône-Méditerranée- Corse. 
+L'ichtyofaune étant contrainte au sein des grands bassins
+hydrographiques, les observations des espèces introduites dans un autre
+bassin de celui ou ceux d'origine ont été retirées du jeu de données
+pour l’évaluation des espèces. Malgré tout, les colonisations
+considérées comme naturelles ont été conservées, à l’exception près, des
+colonisations via des canaux anthropiques qui n’ont pas été considérées
+comme naturelles dans cette étude.
+
+L’Ombre commun et le Blageon sont considérés autochtone dans le bassin
+du Rhône, mais ont été introduits (à partir de souches françaises et
+étrangères pour l'Ombre) dans le bassin Loire-Bretagne et
+Seine-Normandie (Keith et al., 2020).
+
+-   On va corriger le jeu de données **ope_indicateur** pour l'ombre
+    commun (OBR) car l'espèce n'est pas présent naturellement dans les
+    bassins versants "Loire-Bretagne" et "Seine-Normandie", elle à été
+    introduit.
+
+-   On corrige également pour le blageon (BLN), endémique du bassin du
+    Rhône mais introduit dans les bassins Loire-Bretagne et
+    Seine-Normandie.
+
+<!-- Enfin, on corrige pour le Hotu (HOT) qui est endémique du bassin de la Seine-Normandie mais qui a colonisé par les canaux les bassins de Loire-Bretagne et Rhône-Méditerranée-Corse.  -->
 
 ```{r}
 ope_indicateur <- ope_indicateur %>%
   filter(
     !(
-      esp_code_alternatif == "OBR" &
-        bassin_versant == "Loire-Bretagne" |
-        esp_code_alternatif == "OBR" &
-        bassin_versant == "Seine-Normandie" |
+      # esp_code_alternatif == "OBR" &
+      #   bassin_versant == "Loire-Bretagne" |
+      #   esp_code_alternatif == "OBR" &
+      #   bassin_versant == "Seine-Normandie" |
         esp_code_alternatif == "BLN" &
         bassin_versant == "Seine-Normandie" |
         esp_code_alternatif == "BLN" &
-        bassin_versant == "Loire-Bretagne" |
-        esp_code_alternatif == "HOT" &
-        bassin_versant == "Loire-Bretagne" |
-        esp_code_alternatif == "HOT" &
-        bassin_versant == "Rhône-Méditerranée"
+        bassin_versant == "Loire-Bretagne" 
+        # esp_code_alternatif == "HOT" &
+        # bassin_versant == "Loire-Bretagne" |
+        # esp_code_alternatif == "HOT" &
+        # bassin_versant == "Rhône-Méditerranée"
     )
   )
 ```
+### Vérification identification GOU / GOO : 
 
-### Ajout des departements 
+Dans les stations du **"Ternin à Chissey-En-Morvan"** : 8837/33285 et du **"Mechet à Saint-Prix"** 8842 /33322: le GOU à été changé vers 2018 en GOO. Avant cette date, les goujons occitan étaient identifiée comme GOU. 
+
+
+```{r}
+ope_indicateur_gou <- ope_indicateur %>% 
+  filter(esp_code_alternatif == "GOU", 
+           pop_id == "33285" | pop_id == "33322")
+
+library(ggh4x)
+source(file = "../R/time_series_charts_sp.R")
+
+# Jeu de données avec le bon nom de colonne espece
+reg_indicateur_sp <- ope_indicateur_gou %>%
+  rename(espece = esp_code_alternatif)
+
+# Définition des espèces cible pour tracer les graphiques
+mes_especes <- c("GOU")
+
+# Tracer les graphique avec la fonction : 
+graphs <- time_series_charts_sp (
+  data = reg_indicateur_sp,
+  mes_indicateurs = c(
+    "biomasse",
+    "densite_surface",
+    # "effectif_total",
+    "pourcentage_juveniles",
+    "taux_occurrence"
+  ),
+  mes_especes = mes_especes
+)
+# Afficher l'ensemble des graphiques : 
+walk(graphs, print)
+facet_grid2
+```
+
+### Gestion des néo-taxons
+
+Les travaux de Kottelat & Freyhof (2007) et l’avancée des outils
+moléculaires ont permis de revisiter 9 genres en découvrant 26 espèces
+supplémentaires nommées “néotaxons”, parmi les 83 espèces de poissons
+d’eau douce en Hexagone recensées dans le début des années 2000 (Denys
+et al., 2024). Dans le cadre des reseaux de suivi, les goujons (Gobio
+spp), les ombres (Thymallus spp), les épinochettes (Pungitius spp), les
+vairons (Phoxinus spp), les loches franches (Barbatula spp) et les
+chabots (Cottus spp) ont été identifiés selon la taxonomie existante à
+l’époque de l’échantillonnage.
+
+Néanmoins, certaines espèces ou sous-espèces vont être discriminé a
+postériori afin de pouvoir évaluer ces "nouvelles" espèces.
+
+Le cas des vairons :
+
+-   Phoxinus phoxinus (Linnaeus, 1758) : natif seine
+
+-   Phoxinus fayollarum (Denys, Dettai, Persat, Daszkiewicz, Hautecoeur
+    & Keith, 2020) : endémique de la Loire
+
+-   Phoxinus septimaniae (Kottelat, 2007) : natif du rhône
+
+Le cas des loches franches :
+
+-   Barbatula aff barbatula (Linnaeus, 1758) : natif rhône
+
+-   Barbatula fluvicola : natif rhin
+
+-   Barbatula sp1 : endémique de la Loire
+
+-   Barbatula sp2 : endémique de la Seine
+
+Le cas des épinochettes :
+
+-   Pungitius pungitius (Linnaeus, 1758) : natif Rhin, Seine et Rhône
+
+-   Pungitius laevis : natif Seine et Loire
+
+⇒ Difficulté à identifier les épinochettes de la Seine ?
+
+Le cas des Chabots :
+
+-   Cottus gobio (Linnaeus, 1758) : natif du Rhin et du Rhône
+
+-   Cottus perifretum : natif de la Seine et de la Loire
+
+Le cas des Ombres :
+
+-   Thymallus ligericus : endémique de la Loire
+
+-   Thymallus thymallus (Linnaeus, 1758) : natif du Rhin et du Rhône
+
+Le cas des Goujon :
+
+-   Gobio gobio (Linnaeus, 1758) : natif Rhin, Seine, Loire et Rhône
+
+-   Gobio occitaniae (Kottelat & Persat, 2005) : introduit Loire et
+    Rhône
+
+⇒ Difficulté pour les identifier dans le Rhône
+
+Le cas des autres espèces : 
+
+-   Salariopsis fluviatilis (Asso, 1801) : natif ? BLE
+
+-   Coregonus palaea : introduit Rhin et Rhône ? ou Coregonus sp ?
+
+```{r}
+# On renomme les espèces (néo-taxons) en les filtrant par bassins versants natif/endémique
+
+ope_indicateur <- ope_indicateur %>%
+  mutate(
+    esp_code_alternatif = case_when(
+      esp_code_alternatif == "VAI" &
+        bassin_versant == "Loire-Bretagne" ~ "VAF",
+      esp_code_alternatif == "VAI" &
+        bassin_versant == "Rhône-Méditerranée" ~ "VAC",
+      esp_code_alternatif == "VAI" &
+        bassin_versant == "Seine-Normandie" ~ "VAI",
+      esp_code_alternatif == "CHA" &
+        bassin_versant == "Rhône-Méditerranée" ~ "CHA",
+      esp_code_alternatif == "CHA" &
+        bassin_versant == "Seine-Normandie" |
+        esp_code_alternatif == "CHA" &
+        bassin_versant == "Loire-Bretagne" ~ "CHF",
+      esp_code_alternatif == "LOF" ~ "LOF_tot",
+      # esp_code_alternatif == "OBR" &
+      #   bassin_versant == "Loire-Bretagne" ~ "OBR",
+      # esp_code_alternatif == "OBR" &
+      #   bassin_versant == "Rhône-Méditerranée" ~ "OBA",
+      esp_code_alternatif == "EPT" &
+        bassin_versant == "Rhône-Méditerranée" ~ "EPT",
+      esp_code_alternatif == "EPT" &
+        bassin_versant == "Loire-Bretagne" ~ "EPL",
+      TRUE ~ esp_code_alternatif
+    ) %>% 
+      filter(!esp_code_alternatif == "EPT" & bassins_versants == "Seine-Normandie") # Choix d'occulter la partie indéterminée / hybridation entre EPL et EPT de la Seine 
+  ) 
+
+# A partir du df ope_indicateur on filtre LOF-tot pour discriminer les sous-espèces de loche franche. On réalise un autre df pour conserver l'évaluation de LOF-tot qui représente l'espèce sans distinction des sous-espèces.
+
+ope_indicateur_lof <- ope_indicateur %>%
+  filter(esp_code_alternatif == "LOF_tot") %>%
+  mutate(
+    esp_code_alternatif = case_when(
+      esp_code_alternatif == "LOF_tot" &
+        bassin_versant == "Loire-Bretagne" ~ "LOF1",
+      esp_code_alternatif == "LOF_tot" &
+        bassin_versant == "Seine-Normandie" ~ "LOF2",
+      esp_code_alternatif == "LOF_tot" &
+        bassin_versant == "Rhône-Méditerranée" ~ "LOF",
+      TRUE ~ esp_code_alternatif
+    )
+  ) 
+# Ainsi, après avoir discriminée les sous espèces, on peut ajouter le df à ope_indicateur par bind-row
+
+ope_indicateur <- ope_indicateur %>% 
+  bind_rows(ope_indicateur_lof)
+
+```
+
+
+
+
+
+### Ajout des departements
 
 ```{r}
 mes_depts <- departements_metro_geo %>% 
   filter (DEP %in% c( "21","25","39", "58", "70","71","89", "90")) # Sélection de l'aire géographique : choix des départements 
 ```
 
-Pour joindre les deux couches, on utilise la jointure st_joint() : 
+Pour joindre les deux couches, on utilise la jointure st_joint() :
 
 ```{r}
 sf::sf_use_s2(FALSE)
@@ -480,13 +718,16 @@ ope_indicateur <- ope_indicateur %>%
   rename(departements = DEP)
 ```
 
-On observe des departements non rataché à la couche, on identifie les stations : 
+On observe des departements non rataché à la couche, on identifie les
+stations :
+
 ```{r}
 non_matchees <- ope_indicateur %>% filter(is.na(departements))  
 
 table(non_matchees$pop_id)
 ```
-Après avoir iddentifié les stations, on les représente graphiquement : 
+
+Après avoir iddentifié les stations, on les représente graphiquement :
 
 ```{r}
 # mapview(mes_depts,
@@ -501,10 +742,10 @@ Après avoir iddentifié les stations, on les représente graphiquement :
 
 Les stations pop_id (points de prelèvements) :
 
-- 33227 33436  86712 sont dans le 71
-- 68899 est situé dans le 25 
+-   33227 33436 86712 sont dans le 71
+-   68899 est situé dans le 25
 
-Enfin, on assigne manuellement les departement associé au stations : 
+Enfin, on assigne manuellement les departement associé au stations :
 
 ```{r}
 ope_indicateur <- ope_indicateur %>%
@@ -520,10 +761,10 @@ ope_indicateur <- ope_indicateur %>%
 write_csv(ope_indicateur, "../processed_data/stations_peches_carto.csv")
 ```
 
-
 # Sauvegardes
 
-Nous sauvegardons dans un fichier .rda le jeu de données *ope_indicateur* qui nous servira pour des analyses futures.
+Nous sauvegardons dans un fichier .rda le jeu de données
+*ope_indicateur* qui nous servira pour des analyses futures.
 
 ```{r Sauvegarde}
 save(ope_indicateur,
@@ -532,7 +773,8 @@ save(ope_indicateur,
      file = "../processed_data/assemblage_tab_par_ope.rda")
 ```
 
-Nous sauvegardons à part les données d'effectifs et de densités surfaciques : 
+Nous sauvegardons à part les données d'effectifs et de densités
+surfaciques :
 
 ```{r Sauvegarde 2}
 save(ope_effectif_absences,
@@ -540,7 +782,8 @@ save(ope_effectif_absences,
      file = "../processed_data/donnees_densite_eff_abs.rda")
 ```
 
-Nous sauvegardons la couche bassins versants pour de futur carte : 
+Nous sauvegardons la couche bassins versants pour de futur carte :
+
 ```{r Sauvegarde 2}
 save(sta_id_ope_selection,
      bassins_versants,
@@ -548,6 +791,9 @@ save(sta_id_ope_selection,
      mes_depts,
      file = "../processed_data/selection_pop_ope_carte.rda")
 ```
+
 # Référence bibliographique
-  
-  Irz, P., Mondy, C., Richard, B. Bonnafoux, L. (2024). aspe: An R package to analyse and visualise river fish data in France. R package version 0.4.1, https://github.com/PascalIrz/aspe/
+
+Irz, P., Mondy, C., Richard, B. Bonnafoux, L. (2024). aspe: An R package
+to analyse and visualise river fish data in France. R package version
+0.4.1, <https://github.com/PascalIrz/aspe/>

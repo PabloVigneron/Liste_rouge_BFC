@@ -145,6 +145,10 @@ mes_especes <- c("ABL", "ANG", "BAF", "BLN", "BRB", "BRE", "BRO", "CCO", "CHA", 
 
 
 ```{r}
+mes_especes_dd <- c("VAR", "LOE", "VAF", "VAC", "EPL", "CHF", "APR", "MUP",  "LPM", "SAT", "EST", "ALA", "ALF", "TOX", "EPT")
+```
+
+```{r}
 # reg_indicateur %>% 
 #   ungroup ()
 # 
@@ -205,13 +209,16 @@ statut_pourcentage_evo <- df_zip_glmm_resultats_cor %>%
     (taux_de_changement <= -30 & taux_de_changement > -50) ~ "VU",
     (taux_de_changement <= -20 & taux_de_changement > -30) ~ "NT",
     TRUE ~ "LC"  # Si aucune condition n'est satisfaite, le statut est "préoccupation mineure"
-  ))
+  )) 
 ```
 
 ```{r}
 # Sélectionner les colonnes d'intérêt
 glmm_indicateur_critere_A2b_tab <- statut_pourcentage_evo %>%
-  mutate(criteres = "A2b") %>% 
+  mutate(criteres = case_when(statut_espece_lrr_2025 == "CR" ~ "A2b", 
+                              statut_espece_lrr_2025 == "EN" ~ "A2b", 
+                              statut_espece_lrr_2025 == "VU" ~ "A2b", 
+                              statut_espece_lrr_2025 == "NT" ~ "pr.A2b")) %>% 
   select(esp_code_alternatif = code_espece, 
          taux_de_changement, 
          statut_espece_lrr_2025, 
@@ -247,20 +254,25 @@ glmm_indicateur_critere_A2b_tab %>%
 #          ) 
 ```
 
+Liste rouge espèces évaluée : 
 
 ```{r}
 liste_rouge_prelim <- liste_rouge %>% 
   left_join(glmm_indicateur_critere_A2b_tab,by = "esp_code_alternatif") %>% 
-  mutate(statut_espece_lrr_2025 = if_else(autochtonie == "allochtone", " ", statut_espece_lrr_2025), 
-    statut_espece_lrr_2025 = if_else(is.na(statut_espece_lrr_2025), "NA",statut_espece_lrr_2025), 
-    statut_espece_lrr_2025 = factor(statut_espece_lrr_2025, levels = c("CR", "EN", "VU","NT", "LC", "DD", "NA", " "))) %>% 
-  filter(autochtonie == "autochtone") %>% 
+  mutate(statut_espece_lrr_2025 = if_else(autochtonie == "allochtone", " ", statut_espece_lrr_2025)) %>% 
+  mutate(statut_espece_lrr_2025 = if_else(esp_code_alternatif %in% mes_especes_dd, "DD", statut_espece_lrr_2025),
+    statut_espece_lrr_2025 = if_else(is.na(statut_espece_lrr_2025), "NA",statut_espece_lrr_2025),
+    statut_espece_lrr_2025 = if_else(autochtonie == "allochtone", "NA",statut_espece_lrr_2025),
+    statut_espece_lrr_2025 = factor(statut_espece_lrr_2025, levels = c("CR", "EN", "VU","NT", "LC", "DD", "NA", " ")))%>% 
+  filter(autochtonie == "autochtone",
+         !statut_espece_lrr_2025 == "NA"
+         ) %>% 
   arrange(statut_espece_lrr_2025) %>% 
   select(
     ordre,
     esp_nom_complet,
     esp_nom_commun,
-    esp_code_alternatif,
+    # esp_code_alternatif,
     # autochronie,
     # taux_de_changement,
     statut_espece_lrr_2025,
@@ -278,7 +290,7 @@ color_VU <- "#FFED00" # R 255 / V 237 / B 0
 color_NT <- "#FBF2CA" # R 251 / V 242 / B 202
 color_LC <- "#78B74A" # R 120 / V 183 / B 74
 color_DD <- "#D3D4D5" # R 211 / V 212 / B 213
-color_NA <- "#D3D4D5" # R 211 / V 212 / B 213
+color_NA <- "white" # R 211 / V 212 / B 213
 
 col_1_7 <- c('Ordre' ,'Nom scientifique','Nom vernaculaire','Code espèce' , 'Statut' , "Taux d'évolution" , 'LRR BFC 2026')
 
@@ -291,7 +303,7 @@ flextable_liste_rouge_prelim <- liste_rouge_prelim %>%
     'Ordre' = ordre,
     'Nom scientifique' = esp_nom_complet,
     'Nom vernaculaire' = esp_nom_commun,
-    'Code espèce' = esp_code_alternatif,
+    # 'Code espèce' = esp_code_alternatif,
     'Catégorie Liste rouge régionale BFC' = statut_espece_lrr_2025,
     'Critères' = criteres,
     'Catégorie Liste rouge france' = categorie_lr_france_2019
@@ -301,7 +313,7 @@ flextable_liste_rouge_prelim <- liste_rouge_prelim %>%
   # flextable::colformat_int(j = c(1, 3), big.mark = " ") %>%
   flextable::theme_booktabs() %>%
   flextable::font(fontname = "calibri") %>%
-  flextable::fontsize(size = 13) %>%
+  # flextable::fontsize(size = 13) %>%
   flextable::bg(part = "all", bg = "white") %>%
   flextable::bg(i = which(liste_rouge_prelim$statut_espece_lrr_2025 == "CR"),
                 bg = color_CR) %>%
@@ -318,19 +330,114 @@ flextable_liste_rouge_prelim <- liste_rouge_prelim %>%
   flextable::bg(i = which(liste_rouge_prelim$statut_espece_lrr_2025 == "NA"),
                 bg = color_NA) %>%
   flextable::bg(j = "Catégorie Liste rouge france", part = "all", bg = "white") %>%
-  flextable::bg(part = "header", bg = "grey87") %>%
+  # flextable::bg(part = "header", bg = "grey50") %>%
   flextable::align(align = "center", part = "all") %>%
   flextable::align(j = 1:3, align = "left", part = "all") %>%
   flextable::italic(j = "Nom scientifique", italic = TRUE, part = "body") %>%
   flextable::font(fontname = "calibri", part = "all") %>%
-  flextable::fontsize(size = 12, part = "all") %>%
+  flextable::fontsize(size = 20, part = "all") %>%
   flextable::bold(bold = T, part = "header") %>%
-  flextable::padding(padding = 4, part = "all") 
+  flextable::padding(padding = 7, part = "all") 
+
   # flextable::vline(j = 6:7, part = "body")
 
 
 flextable_liste_rouge_prelim
 # flextable_liste_rouge_prelim <- flextable::save_as_image(flextable_liste_rouge_prelim, "../output/lrr_bfc_2026.png")
+
+```
+
+
+Liste rouge espèces non soumis à évaluation NA :
+```{r}
+liste_rouge_prelim <- liste_rouge %>% 
+  left_join(glmm_indicateur_critere_A2b_tab,by = "esp_code_alternatif") %>% 
+  mutate(statut_espece_lrr_2025 = if_else(autochtonie == "allochtone", " ", statut_espece_lrr_2025)) %>% 
+  mutate(statut_espece_lrr_2025 = if_else(esp_code_alternatif %in% mes_especes_dd, "DD", statut_espece_lrr_2025),
+    statut_espece_lrr_2025 = if_else(is.na(statut_espece_lrr_2025), "NA",statut_espece_lrr_2025),
+    statut_espece_lrr_2025 = if_else(autochtonie == "allochtone", "NA",statut_espece_lrr_2025),
+    statut_espece_lrr_2025 = factor(statut_espece_lrr_2025, levels = c("CR", "EN", "VU","NT", "LC", "DD", "NA", " ")))%>% 
+  filter(autochtonie == "autochtone" & statut_espece_lrr_2025 == "NA"|
+         autochtonie == "allochtone"
+         # !statut_espece_lrr_2025 == "NA"
+         ) %>% 
+  arrange(statut_espece_lrr_2025) %>% 
+  select(
+    ordre,
+    esp_nom_complet,
+    esp_nom_commun,
+    # esp_code_alternatif,
+    # autochronie,
+    # taux_de_changement,
+    statut_espece_lrr_2025,
+    # criteres,
+    categorie_lr_france_2019
+  ) 
+   
+# Définir les couleurs pour chaque zone
+color_EX <- "#000000" # R 0 / V 0 / B 0
+color_EW <- "#3D1951" # R 61 / V 25 / B 81
+color_RE <- "#5A1A63" # R 90 / V 26 / B 99
+color_CR <- "#D3001B" # R 211 / V 0 / B 27
+color_EN <- "#FBBF00" # R 251 / V 191 / B 0
+color_VU <- "#FFED00" # R 255 / V 237 / B 0
+color_NT <- "#FBF2CA" # R 251 / V 242 / B 202
+color_LC <- "#78B74A" # R 120 / V 183 / B 74
+color_DD <- "#D3D4D5" # R 211 / V 212 / B 213
+color_NA <- "white" # R 211 / V 212 / B 213
+
+col_1_7 <- c('Ordre' ,'Nom scientifique','Nom vernaculaire','Code espèce' , 'Statut' , "Taux d'évolution" , 'LRR BFC 2026')
+
+
+```
+
+```{r}
+flextable_liste_rouge_prelim <- liste_rouge_prelim %>%
+  rename(
+    'Ordre' = ordre,
+    'Nom scientifique' = esp_nom_complet,
+    'Nom vernaculaire' = esp_nom_commun,
+    # 'Code espèce' = esp_code_alternatif,
+    'Catégorie Liste rouge régionale BFC' = statut_espece_lrr_2025,
+    # 'Critères' = criteres,
+    'Catégorie Liste rouge france' = categorie_lr_france_2019
+  ) %>%
+  flextable::flextable() %>%
+  flextable::autofit() %>%
+  # flextable::colformat_int(j = c(1, 3), big.mark = " ") %>%
+  flextable::theme_booktabs() %>%
+  flextable::font(fontname = "calibri") %>%
+  # flextable::fontsize(size = 13) %>%
+  flextable::bg(part = "all", bg = "white") %>%
+  flextable::bg(i = which(liste_rouge_prelim$statut_espece_lrr_2025 == "CR"),
+                bg = color_CR) %>%
+  flextable::bg(i = which(liste_rouge_prelim$statut_espece_lrr_2025 == "EN"),
+                bg = color_EN) %>%
+  flextable::bg(i = which(liste_rouge_prelim$statut_espece_lrr_2025 == "VU"),
+                bg = color_VU) %>%
+  flextable::bg(i = which(liste_rouge_prelim$statut_espece_lrr_2025 == "NT"),
+                bg = color_NT) %>%
+  flextable::bg(i = which(liste_rouge_prelim$statut_espece_lrr_2025 == "LC"),
+                bg = color_LC) %>%
+  flextable::bg(i = which(liste_rouge_prelim$statut_espece_lrr_2025 == "DD"),
+                bg = color_DD) %>%
+  flextable::bg(i = which(liste_rouge_prelim$statut_espece_lrr_2025 == "NA"),
+                bg = color_NA) %>%
+  flextable::bg(j = "Catégorie Liste rouge france", part = "all", bg = "white") %>%
+  flextable::bg(part = "header", bg = "grey50") %>%
+  flextable::align(align = "center", part = "all") %>%
+  flextable::align(j = 1:3, align = "left", part = "all") %>%
+  flextable::italic(j = "Nom scientifique", italic = TRUE, part = "body") %>%
+  flextable::font(fontname = "calibri", part = "all") %>%
+  flextable::fontsize(size = 20, part = "all") %>%
+  flextable::bold(bold = T, part = "header") %>%
+  flextable::padding(padding = 7, part = "all") 
+
+  # flextable::vline(j = 6:7, part = "body")
+
+
+flextable_liste_rouge_prelim
+flextable_liste_rouge_prelim <- flextable::save_as_image(flextable_liste_rouge_prelim, "../output/lrr_bfc_2026_non_evaluee.png")
 
 ```
 
@@ -532,205 +639,6 @@ glmm_indicateur_critere_A2b_graph <- glmm_indicateur_critere_A2b_tab_sig %>%
 
 print(glmm_indicateur_critere_A2b_graph)
 ```
-
-
-
-
-
-
-
-## Critère A2b : indice d'abondance adapté au taxon : densité_surface : 
-## pour la période GLOBALE
-
-
-```{r}
-# Tableau période d'étude
-periode_table_globale <- data.frame(
-  esp_code_alternatif = c("ANG", "CHE", "LPP", "BRO", "LOF", "VAR", "GAR", "VAI", "PER", "SAT", "GOU", "TRF", "CHA"),
-  annee_depart = c(1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990, 1990),
-  annee_fin = c(2023, 2023, 2023, 2023, 2023, 2023, 2023, 2023, 2023, 2023, 2023, 2023, 2023)
-)
-```
-
-
-```{r}
-
-reg_indicateur_esp_globale <- reg_indicateur_esp %>%
-  filter((esp_code_alternatif == "ANG" & annee >= 1990) |
-      (esp_code_alternatif %in% c("CHE", "LPP") & annee >= 1990) |
-      (esp_code_alternatif %in% c("BRO", "LOF", "VAR") & annee >= 1990) |
-      (esp_code_alternatif %in% c("GAR", "VAI", "PER") & annee >= 1990) |
-      (esp_code_alternatif %in% c("SAT", "GOU", "TRF", "CHA") & annee >= 1990))
-```
-
-
-```{r}
-# Filtrage et application de la régression linéaire
-regression_coeffs_global <- reg_indicateur_esp_globale %>%
-  group_by(esp_code_alternatif, 
-           indicateur) %>%
-  do(regression_resultats(.)) %>%
-  ungroup() %>%
-  # Ajout des colonnes annee_depart et annee_fin en fonction de esp_code_alternatif
-  left_join(periode_table_globale, by = "esp_code_alternatif")
-```
-
-
-```{r}
-regression_coeffs_global <- regression_coeffs_global %>%
-  mutate(valeur_predite_debut = (slope * annee_depart) + intercept,
-         valeur_predite_fin = (slope * annee_fin) + intercept)
-```
-
-
-```{r}
-# Calculer les pourcentages d'évolution des valeurs prédites
-regression_coeffs_global <- regression_coeffs_global %>%
-  mutate(pourcentage_evo_global = ((valeur_predite_fin - valeur_predite_debut) / valeur_predite_debut) * 100)
-```
-
-
-```{r}
-# Déterminer le statut des espèces
-regression_coeffs_global <- regression_coeffs_global %>%
-  mutate(statut_espece_lrr_2023 = case_when(
-    is.nan(pourcentage_evo_global) ~ "NaN",
-    pourcentage_evo_global <= -80 ~ "CR",
-    (pourcentage_evo_global <= -50 & pourcentage_evo_global > -80) ~ "EN",
-    (pourcentage_evo_global <= -30 & pourcentage_evo_global > -50) ~ "VU",
-    (pourcentage_evo_global <= -20 & pourcentage_evo_global > -30) ~ "NT",
-    TRUE ~ "LC"  # Si aucune condition n'est satisfaite, le statut est "préoccupation mineure"
-  ))
-```
-
-```{r}
-# Sélectionner les colonnes d'intérêt
-reg_indicateur_critere_A2b_tab_global <- regression_coeffs_global %>%
-  select(esp_code_alternatif, 
-         pourcentage_evo_global, 
-         statut_espece_lrr_2023) %>%
-  unique()
-```
-
-```{r}
-#Représentation graphique du tableau 
-reg_indicateur_critere_A2b_tab_global %>%
-  DT::datatable(rownames = FALSE)
-```
-
-
-Pour mon rapport, je ne sélectionne que les résultats qui sont significatifs avec les modèles LMM :
-
-
-```{r}
-# Définir les couleurs pour chaque zone
-color_CR <- "#DB0101"  # C5/M100/J100/N5
-color_EN <- "#FF8C00"  # C0/M28/J100/N0
-color_VU <- "#FFFC00"  # C0/M0/J98/N0
-color_NT <- "#edebc0"
-color_Minor <- "#faf0e0"  # Préoccupation mineure, blanc
-
-reg_indicateur_critere_A2b_tab_global <- reg_indicateur_critere_A2b_tab_global %>% 
-   left_join(tab_especes %>% 
-               select(esp_code_alternatif, 
-                      statut_espece_lrr_2015), 
-             by = "esp_code_alternatif")
-
-reg_indicateur_critere_A2b_tab_global_sig <- reg_indicateur_critere_A2b_tab_global %>% 
-  filter(esp_code_alternatif %in% mes_especes)
- 
- # Ajouter une colonne pour les étiquettes combinées
- reg_indicateur_critere_A2b_tab_global_sig <- reg_indicateur_critere_A2b_tab_global_sig %>% 
-   left_join(reg_espece %>% 
-               select(esp_code_alternatif,
-                      periode_etude_lrr))
-
-```
-
-
-
-```{r}
-# Exemple de votre dataframe modifié
-reg_indicateur_critere_A2b_tab_global_sig <- reg_indicateur_critere_A2b_tab_global_sig %>%
-  mutate(label = paste0(esp_code_alternatif, " (", periode_etude_lrr, ")"))
-
-# Définir une limite pour couper les barres
-cutoff_value <- 25
-
-# Ajouter une colonne pour les valeurs plafonnées
-reg_indicateur_critere_A2b_tab_global_sig <- reg_indicateur_critere_A2b_tab_global_sig %>%
-  mutate(pourcentage_evo_cut_g = ifelse(pourcentage_evo_global > cutoff_value, cutoff_value, pourcentage_evo_global)) %>% 
-  mutate(is_cut = pourcentage_evo_global > cutoff_value)
-```
-
-
-```{r}
-
-# Créer le graphique avec les barres coupées et les segments pointillés
-reg_indicateur_critere_A2b_graph_global <- reg_indicateur_critere_A2b_tab_global_sig %>%
-  ggplot(aes(x = reorder(esp_code_alternatif, 
-                         pourcentage_evo_global), 
-             y = pourcentage_evo_cut_g, 
-             fill = factor(sign(pourcentage_evo_global)))) +
-  geom_rect(aes(ymin = -Inf, ymax = -80, xmin = -Inf, xmax = Inf), fill = color_CR, alpha = 0.2) +
-  geom_bar(stat = "identity", color = "black", width = 0.7, alpha = 0.8) +
-  geom_text(data = NULL, aes(x = 9, y = -80, label = "CR"), vjust = 1.5, hjust = 1, size = 4, color = "black", fontface = "italic") +
-  geom_rect(aes(ymin = -80, ymax = -50, xmin = -Inf, xmax = Inf), fill = color_EN, alpha = 0.2) +
-  geom_bar(stat = "identity", color = "black", width = 0.7, alpha = 0.8) +
-  geom_text(data = NULL, aes(x = 9, y = -60, label = "EN"), vjust = 1.5, hjust = 1, size = 4, color = "black", fontface = "italic") +
-  geom_rect(aes(ymin = -50, ymax = -30, xmin = -Inf, xmax = Inf), fill = color_VU, alpha = 0.2) +
-  geom_bar(stat = "identity", color = "black", width = 0.7, alpha = 0.8) +
-  geom_text(data = NULL, aes(x = 9, y = -35, label = "VU"), vjust = 1.5, hjust = 1, size = 4, color = "black", fontface = "italic") +
-  geom_rect(aes(ymin = -30, ymax = -20, xmin = -Inf, xmax = Inf), fill = color_NT, alpha = 0.2) +
-  geom_bar(stat = "identity", color = "black", width = 0.7, alpha = 0.8) +
-  geom_text(data = NULL, aes(x = 9, y = -20, label = "NT"), vjust = 1.5, hjust = 1, size = 4, color = "black", fontface = "italic") +
-  geom_rect(aes(ymin = -20, ymax = Inf, xmin = -Inf, xmax = Inf), fill = color_Minor, alpha = 0.2) +
-  geom_bar(stat = "identity", color = "black", width = 0.7, alpha = 0.8) +
-  geom_text(data = NULL, aes(x = 9, y = -5, label = "LC"), vjust = 1.5, hjust = 1, size = 4, color = "black", fontface = "italic") +
-  geom_text(aes(label = label),
-            fontface = "bold",
-            vjust = -0.5,
-            y =0,
-            check_overlap = TRUE) +
-  labs(x = NULL, y = "Taux d'évolution de la densité surfacique") +
-  theme_bw() +
-  theme(
-    strip.background = element_rect(color = "black", fill = "#faffff"),
-    legend.position = "bottom",
-    panel.background = element_blank(),
-    panel.grid.major = element_blank(),
-    panel.grid.minor = element_blank(),
-    axis.text.x = element_blank(),
-    axis.title.x = element_blank(),
-    axis.ticks.x = element_blank()
-  ) +
-  scale_y_continuous(labels = scales::percent_format(scale = 1), expand = expansion(mult = c(0.05, 0.05)), breaks = c(-90, -80, -50, -30, -20, 0, 25)) +
-  scale_fill_manual(values = c("#ed0000", "#92D050"),
-                    labels = c("Diminution", "Augmentation"), 
-                    name = "Tendance temporelle") +
-  coord_cartesian(ylim = c(-92, 30)) +
-  geom_segment(data = reg_indicateur_critere_A2b_tab_global_sig %>% 
-                 filter(is_cut),
-               aes(x = reorder(esp_code_alternatif, 
-                               pourcentage_evo_global),
-                   xend = reorder(esp_code_alternatif, 
-                                  pourcentage_evo_global),
-                   y = pourcentage_evo_cut_g, 
-                   yend = pourcentage_evo_cut_g + 10),
-               linetype = "dotted", color = "black", size = 1.5)
-
-print(reg_indicateur_critere_A2b_graph_global)
-
-```
-
-
-
-
-
-
-
-
-
 
 ## Critère A : Réduction de la population
 

@@ -110,7 +110,7 @@ ope_selection_param_env <- ope_selection_param_env %>%
 
 *Étape 2* : Visualisation des valeurs aberrantes (en orange) et les valeurs très aberrantes (en rouge) :
 
-```{r Représentation grahique, fig.height = 55, fig.width = 10}
+```{r Représentation grahique, fig.height = 80, fig.width = 10}
 ope_selection_param_env <- ope_selection_param_env %>%
   mutate(aberrant_color = case_when(
     very_aberrant ~ "Très aberrante",

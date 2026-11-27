@@ -136,9 +136,9 @@ graphs <- gamm_poptrend_application(data = ope_effectif_glmm_abs,
 walk(graphs, print)
 
 # Enregistrements de l'ensemble des graphiques 
-iwalk(graphs, ~ ggsave(paste0("graphique_gamm_", .y, ".png"), .x,
-                       width = 6, height = 4,
-                       dpi = 300, path = "../output/graph_poptrend_gamm"))
+# iwalk(graphs, ~ ggsave(paste0("graphique_gamm_", .y, ".png"), .x,
+#                        width = 6, height = 4,
+#                        dpi = 300, path = "../output/graph_poptrend_gamm"))
 
 
 ```

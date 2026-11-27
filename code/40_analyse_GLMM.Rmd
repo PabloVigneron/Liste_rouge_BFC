@@ -66,8 +66,8 @@ load(file = "../processed_data/selection_especes.rda")
 load(file = "../processed_data/selection_pop_ope.rda")
 load(file = "../processed_data/donnees_densite_eff_abs.rda")
 load(file = "../processed_data/assemblage_tab_par_ope.rda")
-load(file = "../processed_data/resultats_modele_glmm.rda")
-load(file = "../processed_data/resultats_modele_gamm.rda")
+# load(file = "../processed_data/resultats_modele_glmm.rda")
+# load(file = "../processed_data/resultats_modele_gamm.rda")
 ```
 
 ```{r Chargement des fonctions}
@@ -137,14 +137,14 @@ tabs <- calcul_n_sta_ope(
 walk(tabs, print)
 
 # Enregistrements de l'ensemble des tableaux
-iwalk(tabs, ~ flextable::save_as_image(
-  x = .x,
-  path = file.path(
-    "../output/tab_n_sta_ope",
-    paste0("tab_summary_", .y, ".png")),
-    res = 300
-  )
-)
+# iwalk(tabs, ~ flextable::save_as_image(
+#   x = .x,
+#   path = file.path(
+#     "../output/tab_n_sta_ope",
+#     paste0("tab_summary_", .y, ".png")),
+#     res = 300
+#   )
+# )
 
 ```
 
@@ -157,7 +157,8 @@ iwalk(tabs, ~ flextable::save_as_image(
   La fonction renvoie un dataframe avec le nombre de données nécessaire au modèle par espèce. Lorsqu'il y a un écart jugé trop grand entre le nombre de données théorique nécessaire et le nombre de données réelles, le modèle n'est pas testé. 
 
 ```{r}
-mes_especes <- c("ABL","ANG","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","LOF","LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR")
+mes_especes <- c("ABL","ANG","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","LOF","LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR",
+                 "CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF")
 
 robustesse_modele <- adequate_data_for_model(ope_effectif_glmm_abs, esp = mes_especes)
 robustesse_modele
@@ -167,7 +168,8 @@ Définition des espèces dites "Données déficientes" DD
 
 ```{r}
 mes_especes_dd <- robustesse_modele %>% 
-  filter(statut == "INSUFFISANTE") %>% 
+  filter(statut == "INSUFFISANTE"|
+           statut == "ABSENTE") %>% 
   select(espece)
 mes_especes_dd
 ```
@@ -175,16 +177,16 @@ mes_especes_dd
 
 
 
-### Creation d'un tableau 
+### Creation d'un tableau (en cours de création)
 
 
 ```{r}
-graph <- check_glmm_model(
-  data = ope_effectif_glmm_abs, 
-  mon_espece = "BRE",
-  family = "poisson" , 
-  link = "log",
-  n_sim = 1000)
+# graph <- check_glmm_model(
+#   data = ope_effectif_glmm_abs, 
+#   mon_espece = "BRE",
+#   family = "poisson" , 
+#   link = "log",
+#   n_sim = 1000)
 ```
 
 
@@ -210,7 +212,7 @@ zip_glmm_resultats_annee <- zip_glmm_resultats %>%
                         names = c("annee_debut", "annee_fin"), 
                         cols_remove = FALSE) %>%  # garde la colonne periode originale
   mutate(
-    annee_debut = as.numeric(annee_debut),
+    annee_debut = as.numeric(annee_debut), # Modif pour être sur 10 ans (2016)
     annee_fin   = as.numeric(annee_fin),
     nb_annees   = annee_fin - annee_debut
   ) %>% 
@@ -230,7 +232,7 @@ zip_glmm_resultats_annee <- zip_glmm_resultats %>%
 # Filtrer les données selon les critères spécifiés
 zip_glmm_resultats_format <- zip_glmm_resultats_annee %>%
   filter((esp_code_alternatif == "ANG" & periode == "2007-2025") |
-    (esp_code_alternatif %in% c(c("ABL","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","HOT","LOF",   "LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR")) & periode == "2007-2025"))
+    (esp_code_alternatif %in% c(c("ABL","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","HOT","LOF",   "LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR","CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF")) & periode == "2007-2025"))
 
 ```
 
@@ -269,93 +271,45 @@ df_zip_glmm_resultats <- zip_glmm_resultats_format %>%
       TRUE ~ `Modèle`  # garde la valeur d'origine si aucune correspondance
     )
   ) 
+
+# Lignes positives et significatives
+i_vert  <- which(
+  df_zip_glmm_resultats$Tendance == "\U2197" &
+    df_zip_glmm_resultats$Significativité %in% c("*", "**", "***", "S")
+)
+# Lignes négatives et significatives
+i_rouge <- which(
+  
+  df_zip_glmm_resultats$Tendance == "\U2198" &
+    df_zip_glmm_resultats$Significativité %in% c("*", "**", "***", "S")
+)
+tab_zip_glmm_resultats <- df_zip_glmm_resultats %>% 
+  flextable::flextable() %>%
+  flextable::autofit() %>%
+  # flextable::colformat_int(j = c(1, 3), big.mark = " ") %>%
+  flextable::theme_booktabs() %>%
+  flextable::font(fontname = "Calibri", part = "header") %>%
+  flextable::font(fontname = "Calibri", part = "body") %>%
+  flextable::fontsize(size = 17, part = "all") %>%
+  flextable::padding(padding = 10, part = "all") %>%
+  flextable::align(align = "center", part = "all") %>% 
+  # flextable::merge_at(i = 1:4, j= 1) %>% 
+  # flextable::merge_at(i = 1:4, j= 2) %>%
+  # flextable::merge_at(i = 1:4, j= 3) %>%
+  # flextable::merge_at(i = 1:4, j= 5) %>% 
+  flextable::hline(border = officer::fp_border(width = 2.5, color="grey80"), part = "header") %>% 
+  flextable::hline_bottom(border = officer::fp_border(width = 2.5, color="grey80")) %>% 
+  flextable::hline_top(border = officer::fp_border(width = 2.5, color="grey80")) %>% 
+  flextable::border_inner_h(border = officer::fp_border(width = 1.8, color="grey80")) %>% 
+  flextable::border_outer(border = officer::fp_border(width = 2.5, color="grey70")) %>% 
+  flextable::vline_right(border = officer::fp_border(color="white")) %>% 
+  flextable::vline_left(border = officer::fp_border(color="white")) %>% 
+  flextable::bg(bg = "white", part = "all") %>% 
+  flextable::bg(i = i_vert, bg = "lightgreen") %>%   # vert clair
+  flextable::bg(i = i_rouge, bg = "lightcoral")   # rouge clair
+tab_zip_glmm_resultats
+# tab_zip_glmm_resultats <- flextable::save_as_image(tab_zip_glmm_resultats, "../output/tab_zip_glmm_resultats_esp_complete_18a.png")
 ```
-
-## Graphique pour glmm et gamm
-```{r}
-# df_res <- df_zip_glmm_resultats %>%
-#   rename(
-#     espece = `Code Espèce`, 
-#           periode = Periode) %>% 
-#   mutate(`Famille de distribution` = case_when(
-#    `Famille de distribution` == "ZI_Poisson"              ~ "Zero inflated - Poisson",
-#     `Famille de distribution` == "ZI_Negative_Binomial"    ~ "Zero inflated - Negative binomiale",
-#     `Famille de distribution` == "Hurdle_Poisson"          ~ "Hurdle Poisson",
-#    `Famille de distribution` == "Hurdle_Negative_Binomial" ~ "Hurdle Negative binomiale",
-#     TRUE ~ `Famille de distribution`  # garde la valeur d'origine si aucune correspondance
-#   )) %>% 
-#   left_join(res_test, by = c("periode", "espece")) %>%
-#   select(
-#     espece,
-#     periode,
-#     Tendance,
-#     Significativité,
-#     `Famille de distribution`,
-#     `Taux de changement`,
-#     rate_change_gamm,
-#     `IC 95%`
-#     ) %>% 
-#   mutate (rate_change_gamm = round(rate_change_gamm, 2))
-# # %>%
-# #   filter(espece == "TRF" |
-# #            espece == "BRO" | espece == "SPI" | espece == "LOT")
-# 
-# df_res <- df_res %>%
-#   rename(
-#     "Code Espèce" = espece,
-#     "Periode" = periode,
-#     "Tendance temporelle" = Tendance,
-#     # "Significativité" = sig,
-#     "Taux de changement GLMM" = `Taux de changement`,
-#     "Famille de distribution GLMM" = `Famille de distribution`,
-#     "Taux de changement GAMM" = rate_change_gamm,
-#     "IC 95% GAMM" = `IC 95%`
-#   ) 
-# 
-# # Lignes positives et significatives
-# i_vert  <- which(
-#   df_res$'Tendance temporelle' == "\U2197" &
-#     df_res$Significativité %in% c("*", "**", "***")
-# )
-# # Lignes négatives et significatives
-# i_rouge <- which(
-#   df_res$'Tendance temporelle'== "\U2198" &
-#     df_res$Significativité %in% c("*", "**", "***")
-# )
-# 
-# 
-# tab_glmm_resultats <- df_res %>%
-#   flextable::flextable() %>%
-#   flextable::autofit() %>%
-#   # flextable::colformat_int(j = c(1, 3), big.mark = " ") %>%
-#   flextable::theme_booktabs() %>%
-#   flextable::font(fontname = "Calibri", part = "all") %>%
-#   flextable::fontsize(size = 16, part = "all") %>%
-#   flextable::padding(padding = 10, part = "header") %>%
-#   flextable::align(align = "center", part = "all") %>% 
-#   flextable::hline(border = officer::fp_border(width = 2.5, color="grey80"), part = "header") %>% 
-#   flextable::hline_bottom(border = officer::fp_border(width = 2.5, color="grey80")) %>% 
-#   flextable::hline_top(border = officer::fp_border(width = 2.5, color="grey80")) %>% 
-#   flextable::border_inner_h(border = officer::fp_border(width = 1.8, color="grey80")) %>% 
-#   flextable::border_outer(border = officer::fp_border(width = 2.5, color="grey70")) %>% 
-#   flextable::vline_right(border = officer::fp_border(color="white")) %>% 
-#   flextable::vline_left(border = officer::fp_border(color="white")) %>% 
-#   # flextable::italic(j = "Package", italic = TRUE, part = "body")
-#   flextable::bg(i = i_vert, bg = "lightgreen") %>%   # vert clair
-#   flextable::bg(i = i_rouge, bg = "lightcoral")   # rouge clair
-#   # flextable::set_caption("Synthèse des tendances des populations de poissons d'eau douce de BFC")
-#   # flextable::italic(italic = T, part = "header")
-
-# tab_glmm_resultats
-# tab_glmm_resultats <- flextable::save_as_image(tab_glmm_resultats, "../output/tab_zip_glmm_resultats_all.png")
-
-```
-
-
-
-
-
-
 
 # Preparation du dataframe pour les Occurences
 
@@ -392,6 +346,39 @@ ope_occurence_glmm <- ope_indicateur %>%
 # Application du modèle **Modèles Linéaires Généralisé Mixtes (GLMM)** avec les occurences
 
 Définition de la période d'étude : 
+
+
+```{r}
+fd <- ope_occurence_glmm %>% 
+  filter(espece == "CHE")
+table(fd$pro_libelle)
+res <- glmm_calcul_modele(ope_occurence_glmm, "CHE")
+res$rate_change          # NA / NaN, ou vraiment 0 ?
+```
+```{r}
+fd <- ope_occurence_glmm %>% filter(espece == "CHE")
+res <- glmm_calcul_modele(ope_occurence_glmm, "CHE")
+
+# 1. Le coefficient annee, en valeur non arrondie
+res["annee", c("Estimate", "p_value", "family")]
+
+# 2. Étendue des années et type de la variable
+range(fd$annee); class(fd$annee)
+
+# 3. Refaire le calcul à la main avec le modèle ajusté
+m <- lme4::glmer(valeur ~ annee + pro_libelle + (1 | sta_id),
+                 data = fd, family = binomial(link = "cloglog"))
+nd <- expand.grid(annee = range(fd$annee),
+                  pro_libelle = unique(as.character(fd$pro_libelle)))
+nd$pred <- predict(m, newdata = nd, type = "response", re.form = NA)
+nd
+fixef(m)["annee"] * diff(range(fd$annee))   # effet attendu sur l'échelle cloglog
+```
+
+
+
+
+
 
 ```{r}
 liste_periodes_etude <- list(c(2007, 2025)) # Liste des périodes (chaque période est un vecteur avec l'année de début et l'année de fin) 
@@ -430,7 +417,7 @@ glmm_resultats_annee <- glmm_resultats %>%
 # Filtrer les données selon les critères spécifiés
 glmm_resultats_format <- glmm_resultats_annee %>%
   filter((esp_code_alternatif == "ANG" & periode == "2007-2025") |
-    (esp_code_alternatif %in% c(c("ABL","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","HOT","LOF",   "LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR")) & periode == "2007-2025"))
+    (esp_code_alternatif %in% c(c("ABL","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","HOT","LOF",   "LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR", "CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF")) & periode == "2007-2025"))
 
 ```
 
@@ -624,6 +611,34 @@ Anova(mod_1)
 
 # Gamm densité 
 
+
+
+# Mise en forme des df pour graphique de synthèse des modèles 
+
+```{r}
+source(file = "../R/gamm_poptrend_change.R")
+
+df_gamm_tx_evolution_10a <- gamm_poptrend_change(ope_effectif_glmm_abs, liste_periodes = list(c(2016, 2025)))
+
+```
+```{r}
+# Ajouter une colonne avec l'intervalle de confiance à 95% boostraps 
+
+df_gamm_tx_evolution <- df_gamm_tx_evolution_10a %>%
+  mutate(
+    `IC 95%` = paste0("[", IC_inf, "%", " ; ", IC_sup, "%", "]"),
+    sig = if_else(
+      str_detect(IC_inf, "-") == TRUE &
+        str_detect(IC_sup, "-") == TRUE | (
+          str_starts(IC_inf, "[:digit:]") == TRUE &
+            str_starts(IC_sup, "[:digit:]") == TRUE
+        ),
+      "S",
+      "NS"
+    )
+  )
+```
+
 ```{r Mise en forme sortie fonction GLMM}
 df_gamm_resultats <- df_gamm_tx_evolution %>%
   mutate(
@@ -647,12 +662,10 @@ df_gamm_resultats <- df_gamm_tx_evolution %>%
   )
 ```
 
-# Mise en forme des df pour graphique de synthèse des modèles 
-
 ```{r}
 # On fusionne les 3 df contenat les résultast des modèles GAMM, des GLMM densité et GLMM occurence
 res_glmm_gamm <- bind_rows(df_zip_glmm_resultats,
-                           df_glmm_occu_resultats,
+                           # df_glmm_occu_resultats,
                            df_gamm_resultats) %>%
   arrange(`Code Espèce`) %>% # Ordonner les espèce par ordre alphabétique
   filter(!`Code Espèce` == "HOT") %>%
@@ -689,7 +702,7 @@ tab_res_glmm_gamm <- res_glmm_gamm %>%
   flextable::theme_booktabs() %>%
   flextable::font(fontname = "Calibri", part = "header") %>%
   flextable::font(fontname = "Calibri", part = "body") %>%
-  flextable::fontsize(size = 17, part = "all") %>%
+  flextable::fontsize(size = 13, part = "all") %>%
   flextable::padding(padding = 10, part = "header") %>%
   flextable::align(align = "center", part = "all") %>% 
   # flextable::merge_at(i = 1:4, j= 1) %>% 
@@ -703,10 +716,11 @@ tab_res_glmm_gamm <- res_glmm_gamm %>%
   flextable::border_outer(border = officer::fp_border(width = 2.5, color="grey70")) %>% 
   flextable::vline_right(border = officer::fp_border(color="white")) %>% 
   flextable::vline_left(border = officer::fp_border(color="white"))  %>% 
+  flextable::bg(bg = "white", part = "all") %>% 
   flextable::bg(i = i_vert, bg = "lightgreen") %>%   # vert clair
   flextable::bg(i = i_rouge, bg = "lightcoral")   # rouge clair
 tab_res_glmm_gamm
-tab_res_glmm_gamm <- flextable::save_as_image(tab_res_glmm_gamm, "../output/tab_result_models/tab_res_glmm_gamm_full.png")
+# tab_res_glmm_gamm <- flextable::save_as_image(tab_res_glmm_gamm, "../output/tab_result_models/tab_res_glmm_gamm_full_10a.png")
 ```
 
 # Graphique synthèse resultats modèle par espèce
@@ -751,6 +765,54 @@ tab_res_glmm_gamm_esp <- res_glmm_gamm_esp %>%
   flextable::bg(i = i_rouge, bg = "lightcoral")   # rouge clair
 tab_res_glmm_gamm_esp
 tab_res_glmm_gamm_esp <- flextable::save_as_image(tab_res_glmm_gamm_esp, "../output/tab_result_models/tab_res_glmm_gamm_TRF.png")
+```
+
+# Graphique pour espèces unique avec bassin versants : TRF
+
+```{r}
+resultat_bv_trf_glmm <- read_excel("../processed_data/resultat_bv_trf_glmm.xlsx", sheet = 2)
+```
+
+```{r}
+res_glmm_esp_bv <- resultat_bv_trf_glmm 
+
+# Lignes positives et significatives
+i_vert  <- which(
+  res_glmm_esp_bv$Tendance == "\U2197" &
+    res_glmm_esp_bv$Significativité %in% c("*", "**", "***", "S")
+)
+# Lignes négatives et significatives
+i_rouge <- which(
+  
+  res_glmm_esp_bv$Tendance == "\U2198" &
+    res_glmm_esp_bv$Significativité %in% c("*", "**", "***", "S")
+)
+tab_res_glmm_esp_bv <- res_glmm_esp_bv %>% 
+  flextable::flextable() %>%
+  flextable::autofit() %>%
+  # flextable::colformat_int(j = c(1, 3), big.mark = " ") %>%
+  flextable::theme_booktabs() %>%
+  flextable::font(fontname = "Calibri", part = "header") %>%
+  flextable::font(fontname = "Calibri", part = "body") %>%
+  flextable::fontsize(size = 17, part = "all") %>%
+  flextable::padding(padding = 10, part = "all") %>%
+  flextable::align(align = "center", part = "all") %>% 
+  # flextable::merge_at(i = 1:4, j= 1) %>% 
+  # flextable::merge_at(i = 1:4, j= 2) %>%
+  # flextable::merge_at(i = 1:4, j= 3) %>%
+  # flextable::merge_at(i = 1:4, j= 5) %>% 
+  flextable::hline(border = officer::fp_border(width = 2.5, color="grey80"), part = "header") %>% 
+  flextable::hline_bottom(border = officer::fp_border(width = 2.5, color="grey80")) %>% 
+  flextable::hline_top(border = officer::fp_border(width = 2.5, color="grey80")) %>% 
+  flextable::border_inner_h(border = officer::fp_border(width = 1.8, color="grey80")) %>% 
+  flextable::border_outer(border = officer::fp_border(width = 2.5, color="grey70")) %>% 
+  flextable::vline_right(border = officer::fp_border(color="white")) %>% 
+  flextable::vline_left(border = officer::fp_border(color="white")) %>% 
+  flextable::bg(bg = "white", part = "all") %>% 
+  flextable::bg(i = i_vert, bg = "lightgreen") %>%   # vert clair
+  flextable::bg(i = i_rouge, bg = "lightcoral")   # rouge clair
+tab_res_glmm_esp_bv
+# tab_res_glmm_gamm_esp <- flextable::save_as_image(tab_res_glmm_esp_bv, "../output/tab_result_models/tab_res_glmm_TRF_bv.png")
 ```
 
 # Sauvergarde

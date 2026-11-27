@@ -53,6 +53,7 @@ library(aspe)
 library(ggrepel)
 library(janitor)
 library(scales)
+library(flextable)
 ```
 
 ```{r Chargement des données}
@@ -151,7 +152,6 @@ Dans les stations du **"Ternin à Chissey-En-Morvan"** : 8837 et du **"Mechet à
   Nous souhaitons obtenir une vision globale des données contenues dans le dataframe *esp_ope_selection* afin de savoir si les espèces sélectionnées dans la liste rouge régionale 2014 sont bien cohérentes avec les espèces contenues dans ce nouveau jeu de données (ayant eu une décenies de données ajoutées depuis la dernière LRR.
   
   Pour obtenir un point de vue générale sur les différentes espèces contenues dans ce jeu de données, un graphique bivarié est réalisé : il représente le pourcentage d'occurrence des espèces en fonction de la densité surfacique moyenne des espèces sur les 20 dernières années. Ce graphique pourra alors nous indiquer quelles espèces sont majoritairement présentes sur le territoire, ainsi que pour lesquelles les donnée disponibles sont suffisantes pour pouvoir étudier leur évolution démographique. 
-
 
 ## Densités surfaciques des espèces
 
@@ -275,7 +275,8 @@ tax_ref_uicn <- base_tax_ref_uicn %>%
 ```{r ajout des noms des especes taxref}
 # Ajout du dataframe ref_espece de la base aspe contennant les noms des espèces et code espèces SANDRE
 tax_ref_aspe <- ref_espece %>% 
-  mutate(esp_code_taxref = as.numeric(esp_code_taxref)) %>% 
+  mutate(esp_code_taxref = as.numeric(esp_code_taxref), 
+         esp_code_taxref = if_else(esp_code_alternatif == "GDL", 521597, esp_code_taxref)) %>% # ajout manuellement du code taxref du gobie demi_lune qui est absent de ref_espece
   select(esp_code_alternatif, esp_nom_commun, esp_nom_latin, esp_code_taxref)
 ```
 
@@ -297,14 +298,14 @@ On exporte le dataframe pour compléter les espèces présentes, le degré d'aut
   Dans le cadre de l'étude, la liste n'étant pas formatée correctement, elle l'a été directement sur R pour obtenir la liste avec le bon format détaillé précédemment (i.e. nom_scientifique, nom_commun, autochtonie, categorie_lr_france_2019). Cette étape est donc à **ignorer !!**.  
   
 ```{r Chargement de la liste autochtonie corrigé gael denys}
-liste_rouge <- readxl::read_xlsx("../processed_data/liste_esp_lrr_bfc_GD.xlsx") %>% 
+liste_esp_rouge <- readxl::read_xlsx("../processed_data/liste_esp_lrr_bfc_GD.xlsx") %>% 
   clean_names() %>% 
-  select(esp_code_alternatif, statut_autochtonie, effectif_total, categorie_lr_france_2019, statut_rhin, statut_seine, statut_loire, statut_rhone)
+  select(esp_code_alternatif, statut_autochtonie, categorie_lr_france_2019, statut_rhin, statut_seine, statut_loire, statut_rhone)
 
 ```
 
 ```{r ajout nom espèces actualisés}
-liste_rouge <- liste_rouge %>%
+liste_esp_rouge <- liste_esp_rouge %>%
   left_join(tax_ref_aspe, by = "esp_code_alternatif") %>%
   select(
     ordre,
@@ -313,7 +314,6 @@ liste_rouge <- liste_rouge %>%
     esp_nom_complet,
     esp_code_alternatif,
     statut_autochtonie,
-    effectif_total,
     categorie_lr_france_2019,
     statut_rhin,
     statut_seine,
@@ -323,13 +323,16 @@ liste_rouge <- liste_rouge %>%
 ```
 
 ```{r correction des espèces}
-liste_rouge <- liste_rouge %>%
-  filter(!esp_code_alternatif == "TRL") %>% # On ne prend pas en compte les ecotypes de truite dans la liste rouge
-  mutate(statut_loire = fct_recode(statut_loire, "endémique" = "endémqiue"))
+liste_esp_rouge <- liste_esp_rouge %>%
+  filter(!esp_code_alternatif == "TRL",# On ne prend pas en compte les ecotypes de truite dans la liste rouge
+         !esp_code_alternatif == "VAD") %>% # Le vairon du Danube est endémique que du rhin, donc on l'enlève de la liste
+  mutate(statut_loire = fct_recode(statut_loire, "endémique" = "endémqiue")) 
+      
+         
 ```
 
 ```{r correction des statut autochtonie des espèces}
-liste_rouge <- liste_rouge %>%
+liste_esp_rouge <- liste_esp_rouge %>%
   mutate(
     autochtonie = if_else(if_any(
       c(statut_rhone, statut_seine, statut_loire),
@@ -348,51 +351,100 @@ liste_rouge <- liste_rouge %>%
 
 On corrige une erreur dans la bibliographie concernant le statut du Hotu qui n'est pas considéré comme autochtone mais bien **allochtone** dans la région BFC !
 ```{r}
-liste_rouge <- liste_rouge %>%
+liste_esp_rouge <- liste_esp_rouge %>%
   select(
     ordre,
-    esp_nom_latin,
+    # esp_nom_latin,
     esp_nom_complet,
     esp_nom_commun,
     esp_code_alternatif,
     autochtonie,
     # statut_rhin,
-    # statut_seine,
-    # statut_loire,
-    # statut_rhone,
+    statut_seine,
+    statut_loire,
+    statut_rhone,
     categorie_lr_france_2019
   ) %>%
   mutate(
     autochtonie = case_when (
       autochtonie == "autochtone" &
         esp_code_alternatif == "HOT" ~ "allochtone",
+      TRUE ~ autochtonie),
+    autochtonie = case_when (
+      autochtonie == "allochtone" &
+        esp_code_alternatif == "BLE" ~ "autochtone",# Selon Gael Denys la BLE est native du rhône par une colonisation naturelle en BFC!
       TRUE ~ autochtonie
+    ),
+    esp_nom_commun = case_when(
+      esp_nom_commun == "Loche franche" ~ "Loche franche bassin du Rhône", # On renome la loche franche car on ajoute par loa suite les sous espèces de loche franche 
+      TRUE ~ esp_nom_commun
     )
   ) %>%
   arrange(desc(autochtonie))
 ```
 
+```{r ajouter les sous-espèces de loche franche dans la liste manuellement}
+liste_ss_esp <- data.frame(
+  ordre = c("Cypriniformes", "Cypriniformes", "Cypriniformes"),
+  esp_nom_complet = c("Barbatula aff barbatula (Linnaeus, 1758)", "Barbatula barbatula (Linnaeus, 1758)", "Barbatula barbatula (Linnaeus, 1758)"),
+  esp_nom_commun = c("Loche franche sp", "Loche franche bassin de la Loire", "Loche franche bassin de la Seine"),
+  esp_code_alternatif = c("LOF_tot", "LOF1", "LOF2"),
+  autochtonie = c("autochtone", "autochtone", "autochtone"),
+  # statut_rhin = c("absent", "absent", "absent"),
+  statut_seine = c("natif", "absent", "natif"),
+  statut_loire = c("natif", "natif", "absent"),
+  statut_rhone = c("natif", "absent", "absent")
+)
+```
+
+```{r jointure du df sous espece a la liste}
+liste_esp_rouge <- liste_esp_rouge %>%
+  bind_rows(liste_ss_esp) %>%
+  arrange(desc(autochtonie))
+```
+
+
+
 ```{r export liste rouge especes pour expertise}
-# write_excel_csv(liste_rouge, "../processed_data/liste_rouge_esp.csv")
+# write_excel_csv(liste_esp_rouge, "../processed_data/liste_rouge_esp.csv")
 ```
 
 On réalise un tableau avec le package flextable pour visualiser la liste rouge (facultatif) : 
 
 ```{r tableau LR especes finale, fig.height = 8, fig.width = 10}
-flextable_liste_rouge <- liste_rouge %>%
+flextable_liste_rouge <- liste_esp_rouge %>%
   rename(
-    "Nom scientifique" = esp_nom_latin,
+    "Ordre" = ordre,
+    # "Nom scientifique" = esp_nom_latin,
     "Nom scientifique complet" = esp_nom_complet,
     "Nom vernaculaire" = esp_nom_commun,
     "Code espèce" = esp_code_alternatif,
-    "Statut" = autochtonie,
+    "Statut BFC" = autochtonie,
+    "Statut Seine" = statut_seine,
+    "Statut Loire" = statut_loire,
+    "Statut Rhône" = statut_rhone,
     "LRR France 2019" = categorie_lr_france_2019
   ) %>%
-  arrange(desc(Statut)) %>%
+  arrange(desc('Statut BFC')) %>%
   flextable::flextable() %>%
   flextable::autofit() %>%
   flextable::colformat_int(j = c(1, 3), big.mark = " ") %>%
-  flextable::style()
+  flextable::theme_booktabs() %>%
+  flextable::align(align = "center", part = "all") %>%
+  flextable::align(j = 1:4, align = "left", part = "all") %>%
+  flextable::italic(j = "Nom scientifique complet", italic = TRUE, part = "body") %>%
+  flextable::font(fontname = "calibri", part = "all") %>%
+  flextable::fontsize(size = 12, part = "all") %>%
+  flextable::bold(bold = T, part = "header") %>%
+  flextable::padding(padding = 7, part = "all") %>% 
+  flextable::bg(part = "all", bg = "white") %>%
+  flextable::bg(j = "Statut Seine", part = "all", bg = "darkseagreen1") %>%
+  flextable::bg(j = "Statut Loire", part = "all", bg = "cadetblue1") %>%
+  flextable::bg(j = "Statut Rhône", part = "all", bg = "darkseagreen3") %>%
+  flextable::border_inner_h(border = fp_border_default()) %>% 
+  # flextable::rotate(part = "header", j = 4:9, rotation = "tbrl") %>% 
+  flextable::bg(i = which(liste_esp_rouge$autochtonie == "autochtone"), bg = "white", j = 1:5) %>% 
+  flextable::bg(i = which(liste_esp_rouge$autochtonie == "allochtone"), bg = "#D3D4D5", j = 1:5)
 
 flextable_liste_rouge
 ```
@@ -403,7 +455,7 @@ Après avoir construit la liste d'espèces avec les noms d'espèces complets tax
 ```{r Ajouter les statut autochronie des espèces au df}
 esp_ope_selection <- esp_ope_selection %>%
   left_join(
-    liste_rouge, 
+    liste_esp_rouge, 
     select(esp_code_alternatif, autochtonie),
     by = "esp_code_alternatif"
     ) 
@@ -497,7 +549,7 @@ gg_base <- ggplot(tab_densite_occurrence,
 gg_texte_usuel <- gg_base + geom_label_repel() # afin d'éviter les chevauchements entre les différentes étiquettes
 gg_texte_usuel
 
-ggsave( "../output/graph_densite_occurence.png", dpi = 300)
+# ggsave( "../output/graph_densite_occurence.png", dpi = 300)
 
 ```
 
@@ -523,30 +575,42 @@ ggsave( "../output/graph_densite_occurence.png", dpi = 300)
 ```{r Objet espece_lrr_2015 et mes_especes}
 especes_lrr_2014 <- c("LOT","LOE","CHE","BRO","BOU","ANG","PER","BAF","EPT","ABH","BRE","EPI","CCO","CHA","HOT","VAI","TAN","BLN","VAN","TRF","LPP","OBR","ROT","ABL","GAR","IDE","LOF","TOX","GRE","BRB","SPI","GOU","LPM","LOR","LPP")
 
-mes_especes <- c("ABL","ANG","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","LOF","LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR")
+mes_especes <- c("ABL","ANG","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","LOF","LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR", "CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF", "BLE")
 ```
 
-Avant de filter le df **esp_ope_selection** on enregistre le df avec toute les espèces qui pourra nous être utile au besoin.  
+Avant de filter le df **esp_ope_selection_all** on enregistre le df avec toute les espèces qui pourra nous être utile au besoin.  
 ```{r}
-# esp_ope_selection_all <- esp_ope_selection
+esp_ope_selection_all <- esp_ope_selection
 ```
 
+```{r}
+table(esp_ope_selection$esp_code_alternatif)
+```
+```{r}
+# native_spe <- esp_ope_selection %>% 
+#   filter(autochtonie == "autochtone") %>% 
+#   group_by(esp_code_alternatif) %>% 
+#   summarise( )
+
+native_spe <- c("ABL", "ANG", "BAF", "BLN", "BRB", "BRE", "BRO", "CCO", "CHA", "CHE", "EPI", 				
+"EPT", "GAR", "GOU","LOF", "LOR", "LOT", "LPM", "LPP", "MUP", "OBR","PER", "ROT", "SAT", "SPI","TAN","TOX", "TRF", "VAI", "VAN", "VAR", "CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF","BLE")
+```
 
 ```{r Filtrage espèce esp_ope_selection}
-# esp_ope_selection <- esp_ope_selection %>% 
-#   filter(autochtonie == "autochtone") %>%
-#   filter(esp_code_alternatif %in% mes_especes)
+esp_ope_selection <- esp_ope_selection %>%
+  filter(autochtonie == "autochtone") %>%
+  filter(esp_code_alternatif %in% mes_especes)
 ```
 
 
 ```{r Filtrage espèce tab_occurence}
-# tab_occurrence_esp <- tab_occurrence %>% 
-#   filter(esp_code_alternatif%in% mes_especes)
+tab_occurrence_esp <- tab_occurrence %>%
+  filter(esp_code_alternatif%in% mes_especes)
 ```
 
 ```{r}
-# ope_esp_densite_cal <- ope_esp_densite_cal %>% 
-#   filter(esp_code_alternatif%in% mes_especes)
+ope_esp_densite_cal <- ope_esp_densite_cal %>%
+  filter(esp_code_alternatif%in% mes_especes)
 ```
 
 
@@ -617,19 +681,19 @@ Avant de filter le df **esp_ope_selection** on enregistre le df avec toute les e
 Sauvegarde pour le script suivant : script 20_pre_traitements_donnees_ope_especes.
 
 ```{r Sauvegarde}
-# save(
-#   passerelle,
-#   especes_lrr_2014,
-#   mes_especes,
-#   esp_ope_selection,
-#   # esp_ope_selection_all,
-#   ope_esp_densite_cal,
-#   tab_occurrence_esp,
-#   liste_rouge,
-#   file = "../processed_data/selection_especes.rda"
-# )
+save(
+  passerelle,
+  especes_lrr_2014,
+  mes_especes,
+  native_spe,
+  esp_ope_selection,
+  esp_ope_selection_all,
+  ope_esp_densite_cal,
+  tab_occurrence_esp,
+  liste_esp_rouge,
+  file = "../processed_data/selection_especes.rda"
+)
 ```
-
 
 # Références bibliographiques 
 
