@@ -1,0 +1,178 @@
+---
+title: "LRR des poissons d'eau douce de BFC"
+subtitle: "23_synthese_graphique_evolution"
+author: "PabloVigneron"
+date: "`r format(Sys.time(), '%Y-%m-%d')`"
+output: 
+  bookdown::html_document2:
+   fig_caption: yes
+   tab_caption: yes
+   number_sections: yes
+   global_numbering: yes
+   toc: yes
+   toc_float:
+         toc_collapsed: yes
+         toc_depth: 2
+   code_folding: hide
+   css: "style.css"
+#bibliography: .bib
+#link-citations: true
+#cls: apa.cls
+#editor_options: 
+#  markdown: 
+#    wrap: sentence
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE,
+                      message = FALSE,
+                      warning = FALSE)
+```
+
+Script : 23_synthese_graphique_evolution
+# Installation 
+
+Chargement des packages, fonctions et des données 
+
+```{r Chargement des packages}
+library(aspe)
+library(tidyverse)
+library(aspe)
+library(sjstats)
+library(gt)
+library(ggh4x)
+library(patchwork)
+library(ggplotify)
+library(ggpubr)
+```
+
+```{r Chargement des données}
+load(file = "../processed_data/selection_especes.rda")
+load(file = "../processed_data/selection_pop_ope.rda")
+load(file = "../processed_data/calcul_indicateurs_regionaux.rda") # Pour graphique indicateurs
+```
+
+
+```{r Chargement des tables de données}
+rdata_tables <- misc_nom_dernier_fichier(
+  repertoire = "../../../../Liste_rouge_BFC/raw_data",
+  pattern = "^tables")
+load(rdata_tables) # Chargement des données 
+```
+
+```{r Chargement des fonctions}
+source(file = "../R/time_series_charts_sp.R")
+```
+
+L'Objectif de ce script est de réaliser une synthèse graphique des résultats obtenue des indicateurs des différentes espèces de poissons d'eau douce de la région Bourgogne-Franche-Comte (BFC): 
+
+- **La Densité surfacique**
+
+- **La Biomasse**
+
+- **L'occurence**
+
+- **Le pourcentage de juvéniles**
+
+# Representation graphique fonction time_series_charts_sp () : 
+
+La fonction **time_series_charts_sp ()** permet d'automatiser en sortant un graphique de synthèse des différents indicateurs régionaux par espèces de poissons d'eau douce. 
+
+```{r, fig.height = 3, fig.width =12}
+# Jeu de données avec le bon nom de colonne espece
+reg_indicateur_sp <- reg_indicateur %>%
+  rename(espece = esp_code_alternatif)
+
+# Définition des espèces cible pour tracer les graphiques
+mes_especes <- c("ABL", "ANG", "BAF", "BLN", "BRB", "BRE", "BRO", "CCO", "CHA", "CHE", "EPI", "GAR", "GOU" , "LOF" ,"LOR", "LOT", "LPP", "OBR", "PER" ,"ROT", "SPI", "TAN", "TRF", "VAI", "VAN")
+
+# Définition des espèces qui ont une année de départ d'analyse différentes de mes_especes
+
+diff_especes <- 
+# Tracer les graphique avec la fonction : 
+graphs <- time_series_charts_sp (
+  data = reg_indicateur_sp,
+  mes_indicateurs = c(
+    "biomasse",
+    "densite_surface",
+    # "effectif_total",
+    "pourcentage_juveniles",
+    "taux_occurrence"
+  ),
+  mes_especes = mes_especes, 
+  diff_especes = diff_especes, 
+  starting_year = 2016
+)
+# Afficher l'ensemble des graphiques : 
+walk(graphs, print)
+
+# Enregistrements de l'ensemble des graphiques
+iwalk(graphs, ~ ggsave(paste0("graphique_indicateurs_reg_se", .y, ".png"), .x, width = 12, height = 3, dpi = 300, path = "../output/graph_indicateurs_reg"))
+
+```
+
+
+
+# ARCHIVE BROUILLON
+
+Graphique de synthèse de l'ensemble des espèces avec facet_wrap2
+
+```{r indicateur labels}
+# indicateur_labels <- c(
+#   "densite_surface" = "Densité surfacique",
+#   "effectif_total" = "Effectif total",
+#   "pourcentage_juveniles" = "Pourcentage de juvéniles",
+#   "taux_occurrence" = "Taux d'occurrence",
+#   "biomasse" = "Biomasse"
+# )
+```
+
+```{r graphique evolution indicateur régionale par annee loess, fig.height = 10, fig.width =20}
+
+# indicateur_for_graph <- reg_indicateur %>%
+#   filter(stade == "ind",indicateur %in% c(
+#       "biomasse",
+#       "densite_surface",
+#       # "effectif_total",
+#       "pourcentage_juveniles", 
+#       "taux_occurrence"
+#   )) %>%
+#   rename(espece = esp_code_alternatif) %>%
+#   ggplot(aes(x = annee, y = valeur)) +
+#   facet_wrap2(
+#     espece ~ indicateur,
+#     ncol = 4,
+#     scales = "free_y",
+#     axes = "all",
+#     trim_blank = T, 
+#     strip.position = "top",
+#     labeller = labeller(indicateur = indicateur_labels)
+#   ) +
+#   geom_point(shape = 21, size = 2) +
+#   geom_line(linetype = 3, linewidth = 0.5) +
+#   labs(title = "Indicateurs de tendances à l'échelle régionale des espèces de poissons d'eau douce de BFC", x = "Années", y = "Valeur indicateur") +
+#   geom_smooth(method = "loess",
+#               se = F,
+#               color = "darkred") +
+#   # theme_bw()+
+#   theme(strip.background = element_rect(color = "black", fill = "#faffff"),
+#         legend.position = "bottom",
+#         panel.background = element_rect(fill = "grey95"),
+#         panel.grid.major = element_line(color = "white", size = 0.1),
+#         panel.grid.minor = element_line(color = "white"),
+#         axis.text.x = element_text(angle = 45)
+#   ) 
+# # +
+# #   geom_vline(
+# #     data = . %>% filter(
+# #       espece %in% diff_especes
+# #       ) &
+# #         annee == starting_year
+# #     ),
+# #     aes(xintercept = 2015),
+# #     linetype = "dotted",
+# #     color = "red",
+# #     size = 1
+# #   )
+# print(indicateur_for_graph)
+```

@@ -56,9 +56,8 @@ gamm_poptrend_application <- function(data,
 #' }
 
 
-
-gamm_poptrend <- function(data, mon_espece) {
-  # --- Filtrage et vérifications préalables ---
+# Ajout de retourner modele pour la fonction GAMM GLMM
+gamm_poptrend <- function(data, mon_espece, retourner_modele = FALSE) {  # --- Filtrage et vérifications préalables ---
   filtered_data <- data %>%
     filter(espece == mon_espece)
   
@@ -98,9 +97,9 @@ gamm_poptrend <- function(data, mon_espece) {
   # graph <- plot(model, main = mon_espece) 
   # check <- appraise(model$gam) +
   #   labs(caption = mon_espece)
-  
+  if (retourner_modele) return(list(modele = model, graphique = graph)) # Ajout pour la fonction GLMM-GAMM
   return(graph)
-  
+
 }
 
 

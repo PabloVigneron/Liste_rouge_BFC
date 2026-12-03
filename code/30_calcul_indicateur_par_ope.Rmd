@@ -523,35 +523,35 @@ Dans les stations du **"Ternin à Chissey-En-Morvan"** : 8837/33285 et du **"Mec
 
 
 ```{r}
-ope_indicateur_gou <- ope_indicateur %>% 
-  filter(esp_code_alternatif == "GOU", 
-           pop_id == "33285" | pop_id == "33322")
-
-library(ggh4x)
-source(file = "../R/time_series_charts_sp.R")
-
-# Jeu de données avec le bon nom de colonne espece
-reg_indicateur_sp <- ope_indicateur_gou %>%
-  rename(espece = esp_code_alternatif)
-
-# Définition des espèces cible pour tracer les graphiques
-mes_especes <- c("GOU")
-
-# Tracer les graphique avec la fonction : 
-graphs <- time_series_charts_sp (
-  data = reg_indicateur_sp,
-  mes_indicateurs = c(
-    "biomasse",
-    "densite_surface",
-    # "effectif_total",
-    "pourcentage_juveniles",
-    "taux_occurrence"
-  ),
-  mes_especes = mes_especes
-)
-# Afficher l'ensemble des graphiques : 
-walk(graphs, print)
-facet_grid2
+# ope_indicateur_gou <- ope_indicateur %>% 
+#   filter(esp_code_alternatif == "GOU", 
+#            pop_id == "33285" | pop_id == "33322")
+# 
+# library(ggh4x)
+# source(file = "../R/time_series_charts_sp.R")
+# 
+# # Jeu de données avec le bon nom de colonne espece
+# reg_indicateur_sp <- ope_indicateur_gou %>%
+#   rename(espece = esp_code_alternatif)
+# 
+# # Définition des espèces cible pour tracer les graphiques
+# mes_especes <- c("GOU")
+# 
+# # Tracer les graphique avec la fonction : 
+# graphs <- time_series_charts_sp (
+#   data = reg_indicateur_sp,
+#   mes_indicateurs = c(
+#     "biomasse",
+#     "densite_surface",
+#     # "effectif_total",
+#     "pourcentage_juveniles",
+#     "taux_occurrence"
+#   ),
+#   mes_especes = mes_especes
+# )
+# # Afficher l'ensemble des graphiques : 
+# walk(graphs, print)
+# facet_grid2
 ```
 
 ### Gestion des néo-taxons
@@ -651,9 +651,12 @@ ope_indicateur <- ope_indicateur %>%
       esp_code_alternatif == "EPT" &
         bassin_versant == "Loire-Bretagne" ~ "EPL",
       TRUE ~ esp_code_alternatif
-    ) %>% 
-      filter(!esp_code_alternatif == "EPT" & bassins_versants == "Seine-Normandie") # Choix d'occulter la partie indéterminée / hybridation entre EPL et EPT de la Seine 
-  ) 
+    ),
+    esp_code_alternatif = as.factor(esp_code_alternatif),
+    bassins_versants = as.factor(bassin_versant)
+  ) %>%
+  filter(!(esp_code_alternatif == "EPT" &
+           bassins_versants == "Seine-Normandie")) # Choix d'occulter la partie indéterminée / hybridation entre EPL et EPT de la Seine
 
 # A partir du df ope_indicateur on filtre LOF-tot pour discriminer les sous-espèces de loche franche. On réalise un autre df pour conserver l'évaluation de LOF-tot qui représente l'espèce sans distinction des sous-espèces.
 

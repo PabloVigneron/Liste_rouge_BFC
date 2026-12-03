@@ -94,16 +94,16 @@ glmm_calcul_modele <- function(data, mon_espece) {
     # Conserver uniquement les modalités de pro_libelle réellement présentes
     # dans les données ajustées, pour éviter une erreur de predict()
     # sur un niveau de facteur inconnu du modèle.
-    # niveaux_cibles <- intersect(
-    #   c(
-    #     "Pêche complète à un ou plusieurs passages",
-    #     "Pêche partielle par points (grand milieu)"
-    #   ),
-    #   unique(as.character(filtered_data$pro_libelle))
-    # )
-    # 
-    # if (length(niveaux_cibles) == 0)
-    #   return(NA_real_)
+    niveaux_cibles <- intersect(
+      c(
+        "Pêche complète à un ou plusieurs passages",
+        "Pêche partielle par points (grand milieu)"
+      ),
+      unique(as.character(filtered_data$pro_libelle))
+    )
+
+    if (length(niveaux_cibles) == 0)
+      return(NA_real_)
     
     new_data <- expand.grid(
       annee = c(min(filtered_data$annee), max(filtered_data$annee)),

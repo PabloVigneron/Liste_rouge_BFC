@@ -37,23 +37,21 @@ zip_glmm_application_modele <- function(data,
 }
 
 
-
 #' Calculer les résultats des modèles ZIP_GLMM pour un df et une espèce choisit
 #'
 #' @param df Dataframe contenant les données
 #' @param mon_espece esp_code_alternatif : le code espèce de l'espèce ciblé par l'analyse
-#' @return Dataframe avec resultats 
-#' @export 
-#' 
+#' @return Dataframe avec resultats
+#' @export
+#'
 #' @importClassesFrom dplyr; mutate filter rename ;lme4, glmer; base summary  nrow rename length unique ; glmmTMB
 #'
 #' @examples
 #' \dontrun{
 #' mod <- zip_glmm_calcul_modele (data = esp_ope_selection, mon_espece == "BOU")
 #' }
-#' 
-zip_glmm_calcul_modele <- function(data, mon_espece) {
-  
+#'
+zip_glmm_calcul_modele <- function(data, mon_espece, retourner_modele = FALSE) {  
   # Filtrage des données et vérifications
   filtered_data <- data %>%
     filter(espece == mon_espece)
@@ -65,29 +63,37 @@ zip_glmm_calcul_modele <- function(data, mon_espece) {
     return(NULL)
   }
   
-  # Definition d'une formule commune à l'ensemble des modèles 
+  # Definition d'une formule commune à l'ensemble des modèles
   formule <- valeur ~ annee + offset(log(ope_surface_calculee)) + pro_libelle + (1 |
                                                                                    sta_id)
   
-  # Construction d'une fonction modele_valide () qui verifie la convergence des modèles, 
+  # Construction d'une fonction modele_valide () qui verifie la convergence des modèles,
   # la présence de coefficient et p_value sans NA
   
   modele_valide <- function(m) {
     if (is.null(m) || inherits(m, "try-error"))
       return(FALSE)
     
+    # Convergence glmmTMB : hessienne définie positive
+    if (inherits(m, "glmmTMB")) {
+      pdh <- tryCatch(m$sdr$pdHess, error = function(e) FALSE)
+      if (!isTRUE(pdh)) return(FALSE)
+    }
+    
+    # AIC calculable et fini
+    aic <- tryCatch(AIC(m), error = function(e) NA_real_)
+    if (!is.finite(aic)) return(FALSE)
+    
     coef <- tryCatch({
       if (inherits(m, "glmerMod"))
         summary(m)$coefficients
       else
         summary(m)$coefficients$cond
-    }, error = function(e)
-      NULL)
+    }, error = function(e) NULL)
     
-    ! is.null(coef) &&
+    !is.null(coef) &&
       nrow(coef) > 0 &&
       "annee" %in% rownames(coef) &&
-      !is.na(coef["annee", "Estimate"]) &&
       !anyNA(coef["annee", ])
   }
   
@@ -101,7 +107,7 @@ zip_glmm_calcul_modele <- function(data, mon_espece) {
     
     colnames(coef) <- gsub("Pr\\(>\\|t\\|\\)", "Pr(>|z|)", colnames(coef))
     
-
+    
     res <- coef %>%
       as.data.frame() %>%
       rename(p_value = "Pr(>|z|)") %>%
@@ -114,13 +120,13 @@ zip_glmm_calcul_modele <- function(data, mon_espece) {
         ),
         esp_code_alternatif = mon_espece,
         family              = best_family,
-        AIC                 = best_aic, 
+        AIC                 = best_aic,
       )
     res
   }
   
   ####################################################################
-  # Première ÉTAPE : Ajustement des 4 modèles ZI / Hurdle (glmmtmb) : 
+  # Première ÉTAPE : Ajustement des 4 modèles ZI / Hurdle (glmmtmb) :
   ####################################################################
   
   mod_1 <- tryCatch({
@@ -154,24 +160,27 @@ zip_glmm_calcul_modele <- function(data, mon_espece) {
     list(model = mod_4, family = "Hurdle_Negative_Binomial")
   )
   
-  # Conserver uniquement les modèles valides 
+  # Conserver uniquement les modèles valides
   
   modeles_valides <- Filter(function(x) modele_valide(x$model), modeles)
   
   #########################################################
-  # Deuxième ÉTAPE : Selection de modèle par AIC (minimal): 
-  # Au moins 1 modèle valide : 
+  # Deuxième ÉTAPE : Selection de modèle par AIC (minimal):
+  # Au moins 1 modèle valide :
   #########################################################
   
   if (length(modeles_valides) > 0) {
-    aic_values <- sapply(modeles_valides, function(x) {
-      tryCatch(
-        AIC(x$model),
-        error = function(e)
-          Inf
-      )
-    })
+    aic_values <- vapply(modeles_valides, function(x) {
+      tryCatch(AIC(x$model), error = function(e) NA_real_)
+    }, numeric(1))
     
+    # Ne garder que les AIC finis
+    ok <- is.finite(aic_values)
+    modeles_valides <- modeles_valides[ok]
+    aic_values      <- aic_values[ok]
+  }
+  
+  if (length(modeles_valides) > 0) {
     best_idx    <- which.min(aic_values)
     best_model  <- modeles_valides[[best_idx]]$model
     best_family <- modeles_valides[[best_idx]]$family
@@ -189,10 +198,12 @@ zip_glmm_calcul_modele <- function(data, mon_espece) {
       round(best_aic, 2)
     )
     
-    return(formater_resultat(best_model, best_family, best_aic))
+    res <- formater_resultat(best_model, best_family, best_aic)
+    if (retourner_modele) return(list(resultats = res, modele = best_model))
+    return(res)
   }
   ########################################################
-  # Troisième ÉTAPE : Si aucun modèles n'a convergé on applique 
+  # Troisième ÉTAPE : Si aucun modèles n'a convergé on applique
   # un glmm négative binomiale
   #########################################################
   
@@ -213,7 +224,7 @@ zip_glmm_calcul_modele <- function(data, mon_espece) {
     return(NULL)
   }
   
-  # On vérifie le ratio de dispersion avec DHARMa::testDispersion()  
+  # On vérifie le ratio de dispersion avec DHARMa::testDispersion()
   
   ratio_dispersion <- tryCatch({
     sim_res <- DHARMa::simulateResiduals(mod_nb, plot = FALSE)
@@ -244,8 +255,237 @@ zip_glmm_calcul_modele <- function(data, mon_espece) {
     round(AIC(mod_nb), 2)
   )
   
-  formater_resultat(mod_nb, "GLMM_Negative_Binomiale", AIC(mod_nb))
-}
+  res <- formater_resultat(mod_nb, "GLMM_Negative_Binomiale", AIC(mod_nb))
+  if (retourner_modele) return(list(resultats = res, modele = mod_nb))
+  res
+  }
+
+
+
+
+
+
+
+
+
+#' #' Calculer les résultats des modèles ZIP_GLMM pour un df et une espèce choisit
+#' #'
+#' #' @param df Dataframe contenant les données
+#' #' @param mon_espece esp_code_alternatif : le code espèce de l'espèce ciblé par l'analyse
+#' #' @return Dataframe avec resultats
+#' #' @export
+#' #'
+#' #' @importClassesFrom dplyr; mutate filter rename ;lme4, glmer; base summary  nrow rename length unique ; glmmTMB
+#' #'
+#' #' @examples
+#' #' \dontrun{
+#' #' mod <- zip_glmm_calcul_modele (data = esp_ope_selection, mon_espece == "BOU")
+#' #' }
+#' #'
+#' zip_glmm_calcul_modele <- function(data, mon_espece) {
+#' 
+#'   # Filtrage des données et vérifications
+#'   filtered_data <- data %>%
+#'     filter(espece == mon_espece)
+#' 
+#'   if (nrow(filtered_data) < 2 ||
+#'       length(unique(filtered_data$pop_id))      < 2 ||
+#'       length(unique(filtered_data$annee))       < 2 ||
+#'       length(unique(filtered_data$pro_libelle)) < 2) {
+#'     return(NULL)
+#'   }
+#' 
+#'   # Definition d'une formule commune à l'ensemble des modèles
+#'   formule <- valeur ~ annee + offset(log(ope_surface_calculee)) + pro_libelle + (1 |
+#'                                                                                    sta_id)
+#' 
+#'   # Construction d'une fonction modele_valide () qui verifie la convergence des modèles,
+#'   # la présence de coefficient et p_value sans NA
+#' 
+#'   modele_valide <- function(m) {
+#'     if (is.null(m) || inherits(m, "try-error"))
+#'       return(FALSE)
+#' 
+#'     coef <- tryCatch({
+#'       if (inherits(m, "glmerMod"))
+#'         summary(m)$coefficients
+#'       else
+#'         summary(m)$coefficients$cond
+#'     }, error = function(e)
+#'       NULL)
+#' 
+#'     ! is.null(coef) &&
+#'       nrow(coef) > 0 &&
+#'       "annee" %in% rownames(coef) &&
+#'       !is.na(coef["annee", "Estimate"]) &&
+#'       !anyNA(coef["annee", ])
+#'   }
+#' 
+#'   # Création d'une fonction formater_resultat () pour la mise en forme des résultats finaux
+#' 
+#'   formater_resultat <- function(best_model, best_family, best_aic) {
+#'     coef <- if (inherits(best_model, "glmerMod"))
+#'       summary(best_model)$coefficients
+#'     else
+#'       summary(best_model)$coefficients$cond
+#' 
+#'     colnames(coef) <- gsub("Pr\\(>\\|t\\|\\)", "Pr(>|z|)", colnames(coef))
+#' 
+#' 
+#'     res <- coef %>%
+#'       as.data.frame() %>%
+#'       rename(p_value = "Pr(>|z|)") %>%
+#'       mutate(
+#'         sig = case_when(
+#'           p_value < 0.001 ~ "***",
+#'           p_value < 0.01  ~ "**",
+#'           p_value < 0.05  ~ "*",
+#'           TRUE            ~ "NS"
+#'         ),
+#'         esp_code_alternatif = mon_espece,
+#'         family              = best_family,
+#'         AIC                 = best_aic,
+#'       )
+#'     res
+#'   }
+#' 
+#'   ####################################################################
+#'   # Première ÉTAPE : Ajustement des 4 modèles ZI / Hurdle (glmmtmb) :
+#'   ####################################################################
+#' 
+#'   mod_1 <- tryCatch({
+#'     glmmTMB::glmmTMB(formule, data = filtered_data,
+#'                      family    = poisson(link = "log"),
+#'                      ziformula = ~1)
+#'   }, error = function(e) NULL)
+#' 
+#'   mod_2 <- tryCatch({
+#'     glmmTMB::glmmTMB(formule, data = filtered_data,
+#'                      family    = glmmTMB::nbinom2(link = "log"),
+#'                      ziformula = ~1)
+#'   }, error = function(e) NULL)
+#' 
+#'   mod_3 <- tryCatch({
+#'     glmmTMB::glmmTMB(formule, data = filtered_data,
+#'                      family    = glmmTMB::truncated_poisson(link = "log"),
+#'                      ziformula = ~1)
+#'   }, error = function(e) NULL)
+#' 
+#'   mod_4 <- tryCatch({
+#'     glmmTMB::glmmTMB(formule, data = filtered_data,
+#'                      family    = glmmTMB::truncated_nbinom2(link = "log"),
+#'                      ziformula = ~1)
+#'   }, error = function(e) NULL)
+#' 
+#'   modeles <- list(
+#'     list(model = mod_1, family = "ZI_Poisson"),
+#'     list(model = mod_2, family = "ZI_Negative_Binomial"),
+#'     list(model = mod_3, family = "Hurdle_Poisson"),
+#'     list(model = mod_4, family = "Hurdle_Negative_Binomial")
+#'   )
+#' 
+#'   # Conserver uniquement les modèles valides
+#' 
+#'   modeles_valides <- Filter(function(x) modele_valide(x$model), modeles)
+#' 
+#'   #########################################################
+#'   # Deuxième ÉTAPE : Selection de modèle par AIC (minimal):
+#'   # Au moins 1 modèle valide :
+#'   #########################################################
+#' 
+#'   if (length(modeles_valides) > 0) {
+#'     aic_values <- sapply(modeles_valides, function(x) {
+#'       tryCatch(
+#'         AIC(x$model),
+#'         error = function(e)
+#'           Inf
+#'       )
+#'     })
+#' 
+#'     best_idx    <- which.min(aic_values)
+#'     best_model  <- modeles_valides[[best_idx]]$model
+#'     best_family <- modeles_valides[[best_idx]]$family
+#'     best_aic    <- aic_values[[best_idx]]
+#' 
+#'     message(
+#'       "Espece : ",
+#'       mon_espece,
+#'       " | Modeles ZI/hurdle valides : ",
+#'       length(modeles_valides),
+#'       "/4",
+#'       " | Meilleur modele : ",
+#'       best_family,
+#'       " | AIC : ",
+#'       round(best_aic, 2)
+#'     )
+#' 
+#'     return(formater_resultat(best_model, best_family, best_aic))
+#'   }
+#'   ########################################################
+#'   # Troisième ÉTAPE : Si aucun modèles n'a convergé on applique
+#'   # un glmm négative binomiale
+#'   #########################################################
+#' 
+#'   message(
+#'     "Aucun des 4 modeles ZI/hurdle n'a converge pour l'espece : ",
+#'     mon_espece,
+#'     " -> tentative du modele Negative Binomiale (glmmTMB::glmmTMB)"
+#'   )
+#' 
+#'   mod_nb <- tryCatch({
+#'     glmmTMB::glmmTMB(formule, data = filtered_data, family = glmmTMB::nbinom2)
+#'   }, error = function(e)
+#'     NULL)
+#' 
+#'   if (is.null(mod_nb) || !modele_valide(mod_nb)) {
+#'     message("Le modele Negative Binomiale n'a pas converge pour l'espece : ",
+#'             mon_espece)
+#'     return(NULL)
+#'   }
+#' 
+#'   # On vérifie le ratio de dispersion avec DHARMa::testDispersion()
+#' 
+#'   ratio_dispersion <- tryCatch({
+#'     sim_res <- DHARMa::simulateResiduals(mod_nb, plot = FALSE)
+#'     test_disp <- DHARMa::testDispersion(sim_res, plot = FALSE)
+#'     unname(test_disp$statistic)
+#'   }, error = function(e)
+#'     NA)
+#' 
+#'   if (is.na(ratio_dispersion) ||
+#'       ratio_dispersion < 0.5 ||
+#'       ratio_dispersion > 1.5) {
+#'     message(
+#'       "Modele Negative Binomiale rejete pour surdispersion/sousdispersion (ratio = ",
+#'       round(ratio_dispersion, 3),
+#'       ") pour l'espece : ",
+#'       mon_espece
+#'     )
+#'     return(NULL)
+#'   }
+#' 
+#'   message(
+#'     "Espece : ",
+#'     mon_espece,
+#'     " | Modele retenu : GLMM_Negative_Binomiale",
+#'     " | Ratio de dispersion : ",
+#'     round(ratio_dispersion, 3),
+#'     " | AIC : ",
+#'     round(AIC(mod_nb), 2)
+#'   )
+#' 
+#'   formater_resultat(mod_nb, "GLMM_Negative_Binomiale", AIC(mod_nb))
+#' }
+#' 
+#' 
+
+
+
+
+
+
+
+
 
 # zip_glmm_calcul_modele <- function(data, mon_espece) {
 #   

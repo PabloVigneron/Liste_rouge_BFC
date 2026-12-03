@@ -68,7 +68,7 @@ Le classement des espèces dans les catégories d'espèces menacées s'opère su
 La première étape consiste à appliquer les critères d'évaluation aux populations situées dans les limites de la région considérée. Cette évaluation initiale aboutit à un classement préliminaire de l'espèce. Comme l'évaluation initiale ne porte que sur la population régionale, le classement déterminé lors de cette première étape peut surestimer (ou parfois sous-estimer) le risque réel de disparition de la région. Un ajustement à la baisse ou à la hausse de la catégorie préliminaire peut donc être nécessaire. 
 
 
-Pour l'exemple de la Bretagne : Cette phase de pré-évaluation se réalise sur les 43 stations étudiées et pré-sélectionnées dans le cadre de ce travail (cf scripts précédents). En effet, les stations sélectionnées sont des stations issues de réseaux (RCS, RHP et RRP) qui se veulent représentatifs (de la biodiversité pour RCS et RRP) de la situation des poissons d'eau douce en Bretagne. Le seul point de vigiliance est à porter sur les espèces de grands cours d'eau qui ne sont ici représentés que par 2 stations (reliées à La Vilaine). Il s'agira d'un point de vigilance à prendre en compte dans l'analyse des résultats. 
+Pour l'exemple de la Bretagne : Cette phase de pré-évaluation se réalise sur les 43 stations étudiées et pré-sélectionnées dans le cadre de ce travail (cf scripts précédents). En effet, les stations sélectionnées sont des stations issues de réseaux (RCS, RHP et RRP) qui se veulent représentatifs (de la biodiversité pour RCS et RRP) de la situation des poissons d'eau douce en Bretagne. Le seul point de vigiliance est à porter sur les espèces de grands cours d'eau. Il s'agira d'un point de vigilance à prendre en compte dans l'analyse des résultats. 
 
 ---
 
@@ -127,8 +127,6 @@ temps_genaration <- temps_generation_lrr_bzh %>%
 ## Critère A2b : indice d'abondance adapté au taxon : densité_surface : 
 ## pour la période LRR
 
-
-
 ```{r}
 # Tableau période d'étude
 # periode_table <- data.frame(
@@ -147,48 +145,6 @@ mes_especes <- c("ABL", "ANG", "BAF", "BLN", "BRB", "BRE", "BRO", "CCO", "CHA", 
 ```{r}
 mes_especes_dd <- c("VAR", "LOE", "VAF", "VAC", "EPL", "CHF", "APR", "MUP",  "LPM", "SAT", "EST", "ALA", "ALF", "TOX", "EPT")
 ```
-
-```{r}
-# reg_indicateur %>% 
-#   ungroup ()
-# 
-# reg_indicateur_esp <- reg_indicateur %>%
-#   filter(esp_code_alternatif %in% mes_especes,
-#          stade == "ind",
-#          indicateur == "densite_surface")
-# 
-# reg_indicateur_esp_ok <- reg_indicateur_esp %>%
-#   filter((esp_code_alternatif == "ANG" & annee >= 1990) |
-#       (esp_code_alternatif %in% c("CHE", "LPP") & annee >= 2005) |
-#       (esp_code_alternatif %in% c("BRO", "LOF", "VAR") & annee >= 2008) |
-#       (esp_code_alternatif %in% c("GAR", "VAI", "PER") & annee >= 2011) |
-#       (esp_code_alternatif %in% c("SAT", "GOU", "TRF", "CHA") & annee >= 2013))
-```
-
-
-```{r}
-# Filtrage et application de la régression linéaire
-# regression_coeffs <- reg_indicateur_esp_ok %>%
-#   group_by(esp_code_alternatif, 
-#            indicateur) %>%
-#   do(regression_resultats(.)) %>%
-#   ungroup() %>%
-#   # Ajout des colonnes annee_depart et annee_fin en fonction de esp_code_alternatif
-#   left_join(periode_table, by = "esp_code_alternatif")
-```
-
-```{r}
-# regression_coeffs <- regression_coeffs %>%
-#   mutate(valeur_predite_debut = (slope * annee_depart) + intercept,
-#          valeur_predite_fin = (slope * annee_fin) + intercept)
-```
-
-```{r}
-# Calculer les pourcentages d'évolution des valeurs prédites
-# regression_coeffs <- regression_coeffs %>%
-#   mutate(pourcentage_evo = ((valeur_predite_fin - valeur_predite_debut) / valeur_predite_debut) * 100)
-```
-
 
 ```{r}
 # Renommer les noms des colonnes

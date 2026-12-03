@@ -1,0 +1,311 @@
+---
+title: "LRR des poissons d'eau douce de BFC"
+subtitle: "000_fiches_especes"
+author: "PabloVigneron"
+date: "`r format(Sys.time(), '%Y-%m-%d')`"
+output: 
+  bookdown::html_document2:
+   fig_caption: yes
+   tab_caption: yes
+   number_sections: yes
+   global_numbering: yes
+   toc: yes
+   toc_float:
+         toc_collapsed: yes
+         toc_depth: 2
+   code_folding: hide
+   css: "style.css"
+#bibliography: .bib
+#link-citations: true
+#cls: apa.cls
+#editor_options: 
+#  markdown: 
+#    wrap: sentence
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE,
+                      message = FALSE,
+                      warning = FALSE)
+```
+
+Script : 000_fiches_especes
+# Installation 
+
+Chargement des packages, fonctions et des données 
+
+```{r Chargement des packages}
+library(aspe)
+library(tidyverse)
+library(aspe)
+library(sjstats)
+library(gt)
+library(ggh4x)
+library(patchwork)
+library(ggplotify)
+library(ggpubr)
+library(sf)
+library(mapview)
+library(maptiles)
+library(tidyterra)
+library(ggnewscale)
+library(janitor)
+library(ggspatial)
+```
+
+```{r Chargement des données}
+load(file = "../processed_data/selection_especes.rda")
+load(file = "../processed_data/selection_pop_ope.rda")
+load(file = "../processed_data/calcul_indicateurs_regionaux.rda")
+load(file = "../processed_data/donnees_densite_eff_abs.rda")
+load(file = "../processed_data/assemblage_tab_par_ope.rda")
+load(file = "../processed_data/selection_pop_ope_carte.rda") # Pour graphique indicateurs
+load(file = "../processed_data/couches_sig_carte_repartition.rda") # Couche sig pour carto
+```
+
+
+```{r Chargement des tables de données}
+rdata_tables <- misc_nom_dernier_fichier(
+  repertoire = "../../../../Liste_rouge_BFC/raw_data",
+  pattern = "^tables")
+load(rdata_tables) # Chargement des données 
+```
+
+```{r chargement et enregistrement des couches sig}
+#chargement des couches sig en lambert 93
+# cours_eau_bfc <- sf::st_read("../raw_data/Cartographie/strahler/cours_deau_strahler_bfc.shp") %>% clean_names() 
+# st_transform(cours_eau_bfc, 2154)
+# 
+# bassins_versants_bfc <- sf::st_read("../raw_data/Cartographie/bassins_versants_bfc.shp") %>%
+#   clean_names() %>% 
+#   mutate (lb_bh = as.factor(lb_bh))
+# st_transform(bassins_versants_bfc, 2154)
+
+#Enregistrement des couches sig en fichier rdata pour pouvoir les charger plus rapidement
+# save(
+#   cours_eau_bfc, 
+#   bassins_versants_bfc,
+#   file = "../processed_data/couches_sig_carte_repartition.rda"
+# )
+```
+
+```{r Chargement des fonctions}
+source(file = "../R/distribution_maps_sp.R")
+source(file = "../R/calcul_n_sta_ope.R")
+```
+  
+  L'objectif de ce script est de réaliser un ensemble de graphiques et de tableaux de résultats qui serviront, in fine, à l'élaboration de fiches espèces. Dans le cadre de la deuxième phase de la liste rouge régionale de BFC qui succède à la phase de classement préliminaire des espèces, une expertise collégiale sera réalisée dans le cadre d'un ou de plusieurs comités d'experts. Ce script permet donc d'automatiser des résultats de manière synthétique pour élaborer une fiche synthétique par espèce et pouvoir discuter efficacement des catégories LRR attribuées préliminairement à chaque espèce.
+
+- Les résultats graphiques/tableaux des analyses statistiques sont directement disponibles dans les scripts précédents : **40_analyse_GLMM** et **41_analyse_GAMM**.
+
+- Les graphiques de synthèse des résultats obtenue des indicateurs des différentes espèces
+
+- Des tableaux sont créer à partir d'une fonction qui compte le nombre de stations et opérations de pêche
+
+- Des cartes d'évolution sont créer entre 2 périodes de 10 ans à partir  des résultats obtenue du taux d'occurence des différentes espèces.
+
+
+# Creation d'un tableau recapitulatif du nb ope et nb de stations par espece 
+
+## Preparation du dataframe pour la densité surfacique
+
+```{r}
+# preparer la table pour jointure
+ope_selection <- ope_selection %>%
+  dplyr::select(ope_id, pop_id, sta_id) %>% 
+  mutate(pop_id = as.factor(pop_id))
+
+# prepéarer la table pour jointure 
+esp_ope_selection_join <- esp_ope_selection %>% 
+  dplyr::select(ope_id, ope_surface_calculee) %>% 
+  distinct(ope_id, .keep_all = TRUE)
+
+ope_effectif_glmm_abs <- ope_indicateur %>%
+  filter(indicateur == "effectif_total") %>% 
+  mef_ajouter_type_protocole() %>% 
+  left_join( y= ope_selection, by = c("ope_id", "pop_id", "annee")) %>% 
+  inner_join(esp_ope_selection_join, by = "ope_id") %>% 
+  mutate(
+    valeur = as.numeric(valeur) ,
+    annee = as.numeric(annee),
+    ope_surface_calculee = as.numeric(ope_surface_calculee),
+    pro_libelle = as.factor(pro_libelle),
+    pop_id = as.factor(pop_id),
+    sta_id = as.factor(sta_id),
+    stade = as.factor(stade)
+  ) %>% 
+  rename(espece = esp_code_alternatif) %>% 
+  filter(stade == "ind")
+```
+
+## Fonction pour compiler un tableau recapitulatif du nb ope et nb de stations par espece
+
+La fonction **calcul_n_sta_ope()** permet de compiler pour plusieurs espèces un tableau recapitulatif du nb ope et nb de stations. 
+
+```{r}
+# Utilisation de la fonction calcul_n_sta_ope ()  pour créer un tableau recapitulatif du nb ope et nb de stations par espèce :
+
+# Définition des espèces cible pour tracer les graphiques
+# mes_especes <- c("ABL","ANG","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","LOF","LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR", "CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF", "BLE", "EPL")
+
+mes_especes <- c("ABL", "ANG", "BAF", "BLN", "BRB", "BRE", "BRO", "CCO", "CHA", "CHE", "EPI", "GAR", "GOU" , "LOF" ,"LOR", "LOT", "LPP", "OBR", "PER" ,"ROT", "SPI", "TAN", "TRF", "VAI", "VAN")
+
+# Tracer les tableaux avec la fonction :
+tabs <- calcul_n_sta_ope(
+  data = ope_effectif_glmm_abs,
+  mes_especes = mes_especes
+)
+walk(tabs, print)
+
+# Enregistrements de l'ensemble des tableaux
+# iwalk(tabs, ~ flextable::save_as_image(
+#   x = .x,
+#   path = file.path(
+#     "../output/tab_n_sta_ope",
+#     paste0("tab_summary_", .y, ".png")),
+#     res = 300
+#   )
+# )
+
+```
+
+# Graphiques de synthèse des résultats obtenue des indicateurs des différentes espèces
+
+## Fonction **time_series_charts_sp ()** pour représenter graphiquements les résultats des indicateurs
+
+La fonction **time_series_charts_sp ()** permet d'automatiser en sortant un graphique de synthèse des différents indicateurs régionaux par espèces de poissons d'eau douce. 
+
+```{r, fig.height = 3, fig.width =12}
+# Jeu de données avec le bon nom de colonne espece
+reg_indicateur_sp <- reg_indicateur %>%
+  rename(espece = esp_code_alternatif)
+
+# Définition des espèces cible pour tracer les graphiques
+mes_especes <- c("ABL", "ANG", "BAF", "BLN", "BRB", "BRE", "BRO", "CCO", "CHA", "CHE", "EPI", "GAR", "GOU" , "LOF" ,"LOR", "LOT", "LPP", "OBR", "PER" ,"ROT", "SPI", "TAN", "TRF", "VAI", "VAN")
+
+# Définition des espèces qui ont une année de départ d'analyse différentes de mes_especes
+
+diff_especes <- 
+# Tracer les graphique avec la fonction : 
+graphs <- time_series_charts_sp (
+  data = reg_indicateur_sp,
+  mes_indicateurs = c(
+    "biomasse",
+    "densite_surface",
+    # "effectif_total",
+    "pourcentage_juveniles",
+    "taux_occurrence"
+  ),
+  mes_especes = mes_especes, 
+  diff_especes = diff_especes, 
+  starting_year = 2016
+)
+# Afficher l'ensemble des graphiques : 
+walk(graphs, print)
+
+# Enregistrements de l'ensemble des graphiques
+iwalk(graphs, ~ ggsave(paste0("graphique_indicateurs_reg_se", .y, ".png"), .x, width = 12, height = 3, dpi = 300, path = "../output/graph_indicateurs_reg"))
+
+```
+
+
+# Cartes d'évolution du taux d'occurrence entre 2 périodes de 10 ans 
+
+## Préparation du dataframe
+```{r}
+# preparer la table pour jointure
+ope_selection <- ope_selection %>%
+  dplyr::select(ope_id, pop_id, sta_id) %>% 
+  mutate(pop_id = as.factor(pop_id))
+
+# prepéarer la table pour jointure
+esp_ope_selection_join <- esp_ope_selection %>%
+  select(ope_id, ope_surface_calculee) %>%
+  distinct(ope_id, .keep_all = TRUE)
+
+
+ope_occurence_glmm <- ope_indicateur %>%
+  filter(indicateur == "occurence") %>%
+  mef_ajouter_type_protocole() %>%
+  left_join(y = ope_selection, by = c("ope_id", "pop_id", "annee")) %>%
+  inner_join(esp_ope_selection_join, by = "ope_id") %>%
+  mutate(
+    valeur = as.numeric(valeur) ,
+    annee = as.numeric(annee),
+    ope_surface_calculee = as.numeric(ope_surface_calculee),
+    pro_libelle = as.factor(pro_libelle),
+    pop_id = as.factor(pop_id),
+    sta_id = as.factor(sta_id),
+    stade = as.factor(stade)
+  ) %>%
+  rename(espece = esp_code_alternatif) %>%
+  filter(stade == "ind")
+```
+
+
+## Definition des périodes d'analyses
+
+Ajout d'une colonne **decade** correspondant à la période de 2007-2016 et 2017-2025.
+
+```{r}
+ope_occurence_decade <- ope_occurence_glmm %>% 
+  mutate(decade = if_else(annee <= 2016, "first", "second"))
+```
+
+# Creation de carte d'evolution selon 2 période 
+
+```{r}
+occur <- ope_occurence_decade %>% 
+  filter(stade == "ind",                    # Filtre les lignes où le stade = "ind"
+         indicateur == "occurence"    # Filtre les lignes où l'indicateur = "occurence"
+         ) %>%                  
+  group_by(decade, 
+           espece, 
+           sta_id, 
+           x,
+           y,
+           bassin_versant,
+           departements
+           ) %>%        
+  summarise(n_occur = ((sum(valeur) / n_distinct(ope_id))*100))  %>% # Compte le nombre d'ope_id ou l'espèce est présente / le nombre d'opération réalisée.
+  mutate(n_occur = round(n_occur, digits = 0), # Arrondi le pourcentage
+         n_occur = as.numeric(n_occur), 
+         sta_id = as.numeric(sta_id)) %>% 
+  ungroup()
+```
+
+L'objet "occur" est convertit en objet sf (lambert 93) pour pouvoir travailler avec des couches SIG(bassins_versants et cours_d'eau).
+
+```{r}
+occur <- occur %>%
+  sf::st_as_sf(coords = c("x", "y"), crs = 2154, remove = F) # Remove = F pour garder les coordonnées après la conversion en objet sf 
+# crs correpond à la source de données (ici lambert 93 : 2154)
+```
+
+Chargement du fond de carte : 
+```{r}
+basemap <- get_tiles(bassins_versants_bfc, provider = "OpenStreetMap.France", crop = T, zoom = 12)
+```
+
+
+## Fonction distribution_maps_sp pour tracer les cartes de répartition
+
+La fonction **distribution_maps_sp()** est créée pour tracer les cartes de répartition à partir  des résultats obtenus du taux d'occurrence des différentes espèces de poissons d'eau douce de la région Bourgogne-Franche-Comte (BFC).
+
+```{r, fig.height = 10, fig.width = 20}
+
+mes_especes <- c("ABL", "ANG", "BAF", "BLN", "BRB", "BRE", "BRO", "CCO", "CHA", "CHE", "EPI", "GAR", "GOU" , "LOF" ,"LOR", "LOT", "LPP", "OBR", "PER" ,"ROT", "SPI", "TAN", "TRF", "VAI", "VAN")
+
+graphs <- distribution_maps_sp(data = occur, 
+                     mes_especes = "TRF", 
+                     basemap = basemap, 
+                     bassins_versants = bassins_versants_bfc, 
+                     cours_eau = cours_eau_bfc)
+walk(graphs, print)
+
+# Enregistrements de l'ensemble des graphiques 
+iwalk(graphs, ~ ggsave(paste0("carte_repartition_", .y, ".png"), .x, width = 20, height = 10, dpi = 300, path = "../output/CARTE_REPARTITION"))
+
+```
+
+

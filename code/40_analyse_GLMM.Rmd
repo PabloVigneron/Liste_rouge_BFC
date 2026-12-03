@@ -72,9 +72,11 @@ load(file = "../processed_data/assemblage_tab_par_ope.rda")
 
 ```{r Chargement des fonctions}
 source(file = "../R/zip_glmm_application_modele.R")
-source(file = "../R/glmm_application_modele.R")
 source(file = "../R/adequate_data_for_model.R")
 source(file = "../R/calcul_n_sta_ope.R")
+source(file = "../R/glmm_application_modele.R")
+source(file = "../R/time_series_charts_sp.R")
+source(file = "../R/gamm_poptrend_change.R")
 ```
 
 ```{r Chargement des tables de données}
@@ -116,36 +118,8 @@ ope_effectif_glmm_abs <- ope_indicateur %>%
     stade = as.factor(stade)
   ) %>% 
   rename(espece = esp_code_alternatif) %>% 
-  filter(stade == "ind")
-```
-
-## Creation d'une fonction qui compte le nombre de stations et opérations de pêche
-
-La fonction **calcul_n_sta_ope()** permet de compiler pour plusieurs espèces un tableau recapitulatif du nb ope et nb de stations. 
-
-```{r}
-# Utilisation de la fonction calcul_n_sta_ope ()  pour créer un tableau recapitulatif du nb ope et nb de stations par espèce :
-
-# Définition des espèces cible pour tracer les graphiques
-mes_especes <- c("ABL", "ANG", "BAF", "BLN", "BRB", "BRE", "BRO", "CCO", "CHA", "CHE", "EPI", "GAR", "GOU" , "LOF" ,"LOR", "LOT", "LPP", "OBR", "PER" ,"ROT", "SPI", "TAN", "TRF", "VAI", "VAN")
-
-# Tracer les tableaux avec la fonction :
-tabs <- calcul_n_sta_ope(
-  data = ope_effectif_glmm_abs,
-  mes_especes = mes_especes
-)
-walk(tabs, print)
-
-# Enregistrements de l'ensemble des tableaux
-# iwalk(tabs, ~ flextable::save_as_image(
-#   x = .x,
-#   path = file.path(
-#     "../output/tab_n_sta_ope",
-#     paste0("tab_summary_", .y, ".png")),
-#     res = 300
-#   )
-# )
-
+  filter(stade == "ind" )
+         # annee >= 2016)
 ```
 
 
@@ -157,11 +131,18 @@ walk(tabs, print)
   La fonction renvoie un dataframe avec le nombre de données nécessaire au modèle par espèce. Lorsqu'il y a un écart jugé trop grand entre le nombre de données théorique nécessaire et le nombre de données réelles, le modèle n'est pas testé. 
 
 ```{r}
-mes_especes <- c("ABL","ANG","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","LOF","LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR",
-                 "CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF")
+mes_especes <- c("ABL","ANG","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","LOF","LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR", "CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF", "BLE", "EPL")
 
 robustesse_modele <- adequate_data_for_model(ope_effectif_glmm_abs, esp = mes_especes)
 robustesse_modele
+```
+
+```{r}
+robustesse_modele <- robustesse_modele %>% 
+  mutate(
+    manque_data = nb_parametres_requis - nb_lignes,
+    pc_manque = 100 * manque_data/nb_parametres_requis
+  ) 
 ```
 
 Définition des espèces dites "Données déficientes" DD 
@@ -175,28 +156,16 @@ mes_especes_dd
 ```
 
 
-
-
-### Creation d'un tableau (en cours de création)
-
-
-```{r}
-# graph <- check_glmm_model(
-#   data = ope_effectif_glmm_abs, 
-#   mon_espece = "BRE",
-#   family = "poisson" , 
-#   link = "log",
-#   n_sim = 1000)
-```
-
-
-
 # Application du modèle **Modèles Linéaires Généralisé Mixtes (GLMM)** avec la densité
 
 Définition de la période d'étude : 
 
 ```{r}
-liste_periodes_etude <- list(c(2007, 2025)) # Liste des périodes (chaque période est un vecteur avec l'année de début et l'année de fin) 
+liste_periodes_etude <- list(
+  c(2007, 2025)
+  # c(2007, 2015),
+  # c(2016, 2025)
+  ) # Liste des périodes (chaque période est un vecteur avec l'année de début et l'année de fin) 
 ```
 
 ```{r Exécution fonction ZIP_GLMM}
@@ -232,7 +201,7 @@ zip_glmm_resultats_annee <- zip_glmm_resultats %>%
 # Filtrer les données selon les critères spécifiés
 zip_glmm_resultats_format <- zip_glmm_resultats_annee %>%
   filter((esp_code_alternatif == "ANG" & periode == "2007-2025") |
-    (esp_code_alternatif %in% c(c("ABL","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","HOT","LOF",   "LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR","CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF")) & periode == "2007-2025"))
+    (esp_code_alternatif %in% c(c("ABL","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","HOT","LOF",   "LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR","CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF","BLE", "EPL")) & periode == "2016-2025"))
 
 ```
 
@@ -249,6 +218,7 @@ df_zip_glmm_resultats <- zip_glmm_resultats_format %>%
   mutate(
     Estimate = round(Estimate, digits = 2),
     rate_change = round(rate_change, 2),
+    
     indicateur = "Densité"
   ) %>%
   rename(
@@ -286,17 +256,12 @@ i_rouge <- which(
 tab_zip_glmm_resultats <- df_zip_glmm_resultats %>% 
   flextable::flextable() %>%
   flextable::autofit() %>%
-  # flextable::colformat_int(j = c(1, 3), big.mark = " ") %>%
   flextable::theme_booktabs() %>%
   flextable::font(fontname = "Calibri", part = "header") %>%
   flextable::font(fontname = "Calibri", part = "body") %>%
   flextable::fontsize(size = 17, part = "all") %>%
   flextable::padding(padding = 10, part = "all") %>%
   flextable::align(align = "center", part = "all") %>% 
-  # flextable::merge_at(i = 1:4, j= 1) %>% 
-  # flextable::merge_at(i = 1:4, j= 2) %>%
-  # flextable::merge_at(i = 1:4, j= 3) %>%
-  # flextable::merge_at(i = 1:4, j= 5) %>% 
   flextable::hline(border = officer::fp_border(width = 2.5, color="grey80"), part = "header") %>% 
   flextable::hline_bottom(border = officer::fp_border(width = 2.5, color="grey80")) %>% 
   flextable::hline_top(border = officer::fp_border(width = 2.5, color="grey80")) %>% 
@@ -310,6 +275,81 @@ tab_zip_glmm_resultats <- df_zip_glmm_resultats %>%
 tab_zip_glmm_resultats
 # tab_zip_glmm_resultats <- flextable::save_as_image(tab_zip_glmm_resultats, "../output/tab_zip_glmm_resultats_esp_complete_18a.png")
 ```
+
+
+```{r}
+df_zip_glmm_resultats <- zip_glmm_resultats_format %>%
+  dplyr::select(esp_code_alternatif,
+                periode,
+                trend,
+                sig,
+                rate_change,
+                family,
+                Estimate) %>%
+  mutate(
+    Estimate = round(Estimate, digits = 2),
+    rate_change = round(rate_change, 2),
+    
+    indicateur = "Densité"
+  ) %>%
+  rename(
+    "Code Espèce" = esp_code_alternatif,
+    "Periode" = periode,
+    "Indicateur" = indicateur,
+    "Tendance" = trend,
+    "Coefficient" = Estimate,
+    "Significativité" = sig,
+    "Taux de changement" = rate_change,
+    "Modèle" = family
+  ) %>%
+  arrange(`Code Espèce`) %>% # Ordonner par espèce, indicateur et stade
+  mutate(
+    `Modèle` = case_when(
+      `Modèle` == "ZI_Poisson"              ~ "GLMM - Zero inflated - Poisson",
+      `Modèle` == "ZI_Negative_Binomial"    ~ "GLMM - Zero inflated - Negative binomiale",
+      `Modèle` == "Hurdle_Poisson"          ~ "GLMM - Hurdle Poisson",
+      `Modèle` == "Hurdle_Negative_Binomial" ~ "GLMM - Hurdle Negative binomiale",
+      TRUE ~ `Modèle`  # garde la valeur d'origine si aucune correspondance
+    )
+  ) 
+
+# Lignes positives et significatives
+i_vert  <- which(
+  df_zip_glmm_resultats$Tendance == "\U2197" &
+    df_zip_glmm_resultats$Significativité %in% c("*", "**", "***", "S")
+)
+# Lignes négatives et significatives
+i_rouge <- which(
+  
+  df_zip_glmm_resultats$Tendance == "\U2198" &
+    df_zip_glmm_resultats$Significativité %in% c("*", "**", "***", "S")
+)
+tab_zip_glmm_resultats <- df_zip_glmm_resultats %>% 
+  flextable::flextable() %>%
+  flextable::autofit() %>%
+  flextable::theme_booktabs() %>%
+  flextable::font(fontname = "Calibri", part = "header") %>%
+  flextable::font(fontname = "Calibri", part = "body") %>%
+  flextable::fontsize(size = 17, part = "all") %>%
+  flextable::padding(padding = 10, part = "all") %>%
+  flextable::align(align = "center", part = "all") %>% 
+  flextable::hline(border = officer::fp_border(width = 2.5, color="grey80"), part = "header") %>% 
+  flextable::hline_bottom(border = officer::fp_border(width = 2.5, color="grey80")) %>% 
+  flextable::hline_top(border = officer::fp_border(width = 2.5, color="grey80")) %>% 
+  flextable::border_inner_h(border = officer::fp_border(width = 1.8, color="grey80")) %>% 
+  flextable::border_outer(border = officer::fp_border(width = 2.5, color="grey70")) %>% 
+  flextable::vline_right(border = officer::fp_border(color="white")) %>% 
+  flextable::vline_left(border = officer::fp_border(color="white")) %>% 
+  flextable::bg(bg = "white", part = "all") %>% 
+  flextable::bg(i = i_vert, bg = "lightgreen") %>%   # vert clair
+  flextable::bg(i = i_rouge, bg = "lightcoral")   # rouge clair
+tab_zip_glmm_resultats
+# tab_zip_glmm_resultats <- flextable::save_as_image(tab_zip_glmm_resultats, "../output/tab_zip_glmm_resultats_esp_complete_18a.png")
+```
+
+
+
+
 
 # Preparation du dataframe pour les Occurences
 
@@ -377,6 +417,9 @@ fixef(m)["annee"] * diff(range(fd$annee))   # effet attendu sur l'échelle clogl
 
 
 
+```{r}
+inherits
+```
 
 
 
@@ -417,7 +460,7 @@ glmm_resultats_annee <- glmm_resultats %>%
 # Filtrer les données selon les critères spécifiés
 glmm_resultats_format <- glmm_resultats_annee %>%
   filter((esp_code_alternatif == "ANG" & periode == "2007-2025") |
-    (esp_code_alternatif %in% c(c("ABL","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","HOT","LOF",   "LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR", "CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF")) & periode == "2007-2025"))
+    (esp_code_alternatif %in% c(c("ABL","BAF","BLN","BRB", "BRE","BRO","CCO","CHA","CHE", "EPI", "EPT", "GAR", "GOU","HOT","LOF",   "LOR", "LOT","LPM" ,"LPP", "OBR", "PER", "ROT", "SAT", "SPI", "TAN", "TOX", "TRF","VAI","VAN","VAR", "CHF", "LOF_tot", "LOF1", "LOF2", "VAC", "VAF", "BLE", "EPL")) & periode == "2007-2025"))
 
 ```
 
@@ -489,138 +532,16 @@ tab_glmm_resultats
 # tab_glmm_resultats <- flextable::save_as_image(tab_glmm_resultats, "../output/tab_glmm_occu_resultats_esp_complete_V2.png")
 ```
 
-
-# Biomasse en fonction des annees
-
-
-Va quantitative continue : lmer () du package lme4
-
-
-```{r}
-# preparer la table pour jointure
-ope_selection <- ope_selection %>%
-  dplyr::select(ope_id, pop_id, sta_id) %>% 
-  mutate(pop_id = as.factor(pop_id))
-
-# prepéarer la table pour jointure 
-esp_ope_selection_join <- esp_ope_selection %>% 
-  dplyr::select(ope_id, ope_surface_calculee) %>% 
-  distinct(ope_id, .keep_all = TRUE)
-
-ope_biomasse_glmm <- ope_indicateur %>%
-  filter(indicateur == "biomasse") %>% 
-  mef_ajouter_type_protocole() %>% 
-  left_join( y= ope_selection, by = c("ope_id", "pop_id", "annee")) %>% 
-  inner_join(esp_ope_selection_join, by = "ope_id") %>% 
-  mutate(
-    valeur = as.numeric(valeur) ,
-    annee = as.numeric(annee),
-    ope_surface_calculee = as.numeric(ope_surface_calculee),
-    pro_libelle = as.factor(pro_libelle),
-    pop_id = as.factor(pop_id),
-    sta_id = as.factor(sta_id),
-    stade = as.factor(stade)
-  ) %>% 
-  rename(espece = esp_code_alternatif) %>% 
-  filter(stade == "ind")
-```
-
-
-```{r}
-data_esp <- ope_biomasse_glmm %>%
-  filter(espece == "BRO") %>% 
-  filter(valeur > 0)
-# %>% 
-#   mutate(annee = as.factor(annee))
-```
-
-
-```{r}
-# mod_1 <- lmer(valeur ~ annee  + pro_libelle + (1 | sta_id), data = data_esp)
-
-model <- glmer(
-  valeur ~ annee  + pro_libelle + (1 |
-                                     sta_id),
-  data = data_esp,
-  family = gaussian(link = "identity")
-)
-
-disp <- overdisp.glmer(model)
-
-```
-
-
-```{r}
-mon_espece <- "BRO"
-link = "log"
-family = "gaussian"
-plot <- as.ggplot( ~ plot(simulateResiduals(fittedModel = model, n = 1000), quantreg = T)) +
-  labs (title = mon_espece, subtitle = family) +
-  theme(
-    plot.title = element_text(
-      hjust = 0,
-      vjust = 1,
-      face = "bold",
-      size = 15
-    ),
-    plot.subtitle = element_text(
-      hjust = 0,
-      vjust = 1,
-      face = "bold.italic",
-      size = 12
-    )
-  )
-
-plot 
-
-#test de la fonction 
-res <- check_glmm_model (
-  data = data_esp,
-  mon_espece = "BRO",
-  indicateur = "biomasse", 
-  family = "gaussian", 
-  link = "identity"  )
-
-
-
-res <- check_glmm_model(
-  data = data_esp, 
-  mon_espece = "BRO", 
-  family = "nbinom2", 
-  link = "log")
-res
-```
-
-```{r}
-ggplot(data = data_esp, aes(x = annee, y = valeur))+
-   geom_point(shape = 21, size = 2) +
-  geom_smooth(method = "lm",
-                se = F,
-                color = "darkred")+
-  scale_y_continuous(limits = c(0,1000))
-
-```
-
-```{r}
-summary(mod_1
-        )
-```
-```{r}
-Anova(mod_1)
-```
-
 # Gamm densité 
-
-
 
 # Mise en forme des df pour graphique de synthèse des modèles 
 
 ```{r}
-source(file = "../R/gamm_poptrend_change.R")
 
 df_gamm_tx_evolution_10a <- gamm_poptrend_change(ope_effectif_glmm_abs, liste_periodes = list(c(2016, 2025)))
 
 ```
+
 ```{r}
 # Ajouter une colonne avec l'intervalle de confiance à 95% boostraps 
 
@@ -827,5 +748,245 @@ tab_res_glmm_esp_bv
 #   file = "../processed_data/resultats_modele_glmm.rda"
 # )
 ```
+
+# ARCHIVE BROUILLON
+
+
+```{r}
+liste_periodes_etude <- list(
+  c(2007, 2025)
+  # c(2007, 2015),
+  # c(2016, 2025)
+  ) # Liste des périodes (chaque période est un vecteur avec l'année de début et l'année de fin) 
+```
+
+```{r Exécution fonction ZIP_GLMM}
+zip_glmm_resultats <- zip_glmm_application_modele(data = ope_effectif_glmm_abs,
+liste_periodes = liste_periodes_etude)
+```
+
+
+```{r}
+p <- zip_glmm_graphique_prediction(
+  data       = ope_effectif_glmm_abs,
+  mon_espece = "BRO",
+  periode    = c(2007, 2025)
+)
+p
+
+# Avec les points bruts en fond très discrets
+zip_glmm_graphique_prediction(ope_effectif_glmm_abs, "SPI", c(2007, 2025),
+                              afficher_brut = TRUE)
+
+# Zoom manuel si besoin
+zip_glmm_graphique_prediction(ope_effectif_glmm_abs, "BRO", c(2007, 2025),
+                              ymax = 3)
+```
+```{r}
+# Toutes les especes de la periode
+p <- zip_glmm_graphique_prediction_facet(
+  data    = ope_effectif_glmm_abs,
+  periode = c(2007, 2025)
+)
+p
+
+# Une selection d'especes, sur 3 colonnes
+p <- zip_glmm_graphique_prediction_facet(
+  data    = ope_effectif_glmm_abs,
+  periode = c(2007, 2025),
+  especes = mes_especes,
+  ncol    = 2
+)
+
+# Sauvegarde (adapter la hauteur au nombre d'especes)
+# ggplot2::ggsave("tendances_especes.png", p, width = 14, height = 12, dpi = 300)
+```
+
+```{r}
+p <- comparaison_gamm_glmm(
+  data       = ope_effectif_glmm_abs,
+  mon_espece = "BRO",
+  periode    = c(2007, 2025)
+)
+p
+
+# Zoom sur l'axe Y si le ruban du GLMM s'ouvre trop
+comparaison_gamm_glmm(ope_effectif_glmm_abs, "BRO", c(2007, 2025), ymax = 3)
+
+# Plusieurs especes, une page chacune
+especes <- c("BRO", "BOU", "GAR")
+graphs  <- purrr::map(mes_especes, ~ comparaison_gamm_glmm(
+  ope_effectif_glmm_abs, .x, c(2007, 2025)))
+
+print(graphs)
+```
+
+
+
+```{r}
+p <- comparaison_gamm_glmm(
+  data       = ope_effectif_glmm_abs,
+  mon_espece = "TRF",
+  periode    = c(2016, 2025)
+)
+p
+```
+
+```{r, }
+p <- comparaison_gamm_glmm(
+  data       = ope_effectif_glmm_abs,
+  mon_espece = "SPI",
+  periode    = c(2007, 2025)
+)
+p
+
+graphs  <- purrr::map(mes_especes, ~ comparaison_gamm_glmm(
+  data       = ope_effectif_glmm_abs,
+  mon_espece = .x,
+  periode    = c(2007, 2025)))
+
+  print(graphs)
+```
+
+
+```{r,width = 8, height = 10}
+p <- comparaison_gamm_glmm(
+  data       = ope_effectif_glmm_abs,
+  mon_espece = "SPI",
+  periode    = c(2007, 2025)
+)
+p
+```
+
+
+## Biomasse en fonction des annees
+
+
+Va quantitative continue : lmer () du package lme4
+
+```{r}
+# preparer la table pour jointure
+# ope_selection <- ope_selection %>%
+#   dplyr::select(ope_id, pop_id, sta_id) %>% 
+#   mutate(pop_id = as.factor(pop_id))
+# 
+# # prepéarer la table pour jointure 
+# esp_ope_selection_join <- esp_ope_selection %>% 
+#   dplyr::select(ope_id, ope_surface_calculee) %>% 
+#   distinct(ope_id, .keep_all = TRUE)
+# 
+# ope_biomasse_glmm <- ope_indicateur %>%
+#   filter(indicateur == "biomasse") %>% 
+#   mef_ajouter_type_protocole() %>% 
+#   left_join( y= ope_selection, by = c("ope_id", "pop_id", "annee")) %>% 
+#   inner_join(esp_ope_selection_join, by = "ope_id") %>% 
+#   mutate(
+#     valeur = as.numeric(valeur) ,
+#     annee = as.numeric(annee),
+#     ope_surface_calculee = as.numeric(ope_surface_calculee),
+#     pro_libelle = as.factor(pro_libelle),
+#     pop_id = as.factor(pop_id),
+#     sta_id = as.factor(sta_id),
+#     stade = as.factor(stade)
+#   ) %>% 
+#   rename(espece = esp_code_alternatif) %>% 
+#   filter(stade == "ind")
+```
+
+
+```{r}
+# data_esp <- ope_biomasse_glmm %>%
+#   filter(espece == "BRO") %>% 
+#   filter(valeur > 0)
+# %>% 
+#   mutate(annee = as.factor(annee))
+```
+
+
+```{r}
+# mod_1 <- lmer(valeur ~ annee  + pro_libelle + (1 | sta_id), data = data_esp)
+
+# model <- glmer(
+#   valeur ~ annee  + pro_libelle + (1 |
+#                                      sta_id),
+#   data = data_esp,
+#   family = gaussian(link = "identity")
+# )
+# 
+# disp <- overdisp.glmer(model)
+
+```
+
+
+```{r}
+# mon_espece <- "BRO"
+# link = "log"
+# family = "gaussian"
+# plot <- as.ggplot( ~ plot(simulateResiduals(fittedModel = model, n = 1000), quantreg = T)) +
+#   labs (title = mon_espece, subtitle = family) +
+#   theme(
+#     plot.title = element_text(
+#       hjust = 0,
+#       vjust = 1,
+#       face = "bold",
+#       size = 15
+#     ),
+#     plot.subtitle = element_text(
+#       hjust = 0,
+#       vjust = 1,
+#       face = "bold.italic",
+#       size = 12
+#     )
+#   )
+# 
+# plot 
+# 
+# #test de la fonction 
+# res <- check_glmm_model (
+#   data = data_esp,
+#   mon_espece = "BRO",
+#   indicateur = "biomasse", 
+#   family = "gaussian", 
+#   link = "identity"  )
+# 
+# 
+# 
+# res <- check_glmm_model(
+#   data = data_esp, 
+#   mon_espece = "BRO", 
+#   family = "nbinom2", 
+#   link = "log")
+# res
+```
+
+```{r}
+# ggplot(data = data_esp, aes(x = annee, y = valeur))+
+#    geom_point(shape = 21, size = 2) +
+#   geom_smooth(method = "lm",
+#                 se = F,
+#                 color = "darkred")+
+#   scale_y_continuous(limits = c(0,1000))
+
+```
+
+```{r}
+# summary(mod_1
+        # )
+# Anova(mod_1)
+
+```
+
+### Creation d'un tableau (en cours de création)
+
+
+```{r}
+# graph <- check_glmm_model(
+#   data = ope_effectif_glmm_abs, 
+#   mon_espece = "BRE",
+#   family = "poisson" , 
+#   link = "log",
+#   n_sim = 1000)
+```
+
 
 
